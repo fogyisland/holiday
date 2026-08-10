@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm --version)",
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git -c user.email=ci@local -c user.name=ci commit -q -m \"docs: spec and plan from brainstorm\")",
+      "Bash(corepack enable *)",
+      "Bash(corepack prepare *)",
+      "Bash(npm install *)",
+      "Bash(npm root *)",
+      "Bash(npm bin *)",
+      "Bash(export PATH=\"$PATH:/c/Users/徐鹏/AppData/Roaming/npm\")",
+      "Bash(bash \"C:/Users/徐鹏/.claude/plugins/cache/claude-plugins-official/superpowers/6.2.0/skills/subagent-driven-development/scripts/sdd-workspace\" \"docs/superpowers/plans/2026-08-10-china-holiday-site.md\")",
+      "Bash(bash \"C:/Users/徐鹏/.claude/plugins/cache/claude-plugins-official/superpowers/6.2.0/skills/subagent-driven-development/scripts/task-brief\" \"docs/superpowers/plans/2026-08-10-china-holiday-site.md\" 1)",
+      "Bash(pnpm install *)",
+      "Bash(pnpm -r build)",
+      "Bash(echo \"Exit code: $?\")"
+    ]
+  }
+}
