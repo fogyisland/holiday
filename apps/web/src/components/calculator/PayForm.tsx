@@ -27,6 +27,12 @@ const PERIODS: ReadonlyArray<{ value: Period; label: string; prefix: string }> =
 ];
 
 /**
+ * baseSalary 上限。一千万月薪已经覆盖绝大多数场景；超过这个值通常是误输入（科学计数法粘贴、单位错误等）。
+ * 服务端没有硬上限，所以这里设客户端闸门——避免一个明显错误的请求消耗 API 资源。
+ */
+const MAX_BASE_SALARY = 10_000_000;
+
+/**
  * 薪酬计算表单（客户端组件）。
  *
  * 客户端校验优先：baseSalary 必须 > 0，startDate <= endDate。校验失败
@@ -48,6 +54,11 @@ export function PayForm({ initial }: PayFormProps) {
   function onSubmit(): void {
     if (!Number.isFinite(baseSalary) || baseSalary <= 0) {
       setError('请输入大于 0 的薪资');
+      setResult(null);
+      return;
+    }
+    if (baseSalary > MAX_BASE_SALARY) {
+      setError(`薪资上限 ${MAX_BASE_SALARY.toLocaleString('zh-CN')}，请检查输入`);
       setResult(null);
       return;
     }
@@ -104,19 +115,23 @@ export function PayForm({ initial }: PayFormProps) {
         <div className="space-y-4">
           <div>
             <p className="mb-2 text-sm text-gray-500">薪资周期</p>
-            <div className="flex gap-4">
-              {PERIODS.map((p) => (
-                <label key={p.value} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="period"
-                    value={p.value}
-                    checked={period === p.value}
-                    onChange={() => setPeriod(p.value)}
-                  />
-                  {p.label}
-                </label>
-              ))}
+            <div role="radiogroup" aria-label="薪资周期" className="flex gap-4">
+              {PERIODS.map((p) => {
+                const id = `period-${p.value}`;
+                return (
+                  <label key={p.value} htmlFor={id} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      id={id}
+                      type="radio"
+                      name="period"
+                      value={p.value}
+                      checked={period === p.value}
+                      onChange={() => setPeriod(p.value)}
+                    />
+                    {p.label}
+                  </label>
+                );
+              })}
             </div>
           </div>
 

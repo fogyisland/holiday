@@ -22,12 +22,12 @@ export function ResultTable({ breakdown }: { breakdown: DayPay[] }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
-              <th className="py-2 pr-4">日期</th>
-              <th className="py-2 pr-4">名称</th>
-              <th className="py-2 pr-4">类型</th>
-              <th className="py-2 pr-4">倍数</th>
-              <th className="py-2 pr-4">日基</th>
-              <th className="py-2 pr-4">当日工资</th>
+              <th scope="col" className="py-2 pr-4">日期</th>
+              <th scope="col" className="py-2 pr-4">名称</th>
+              <th scope="col" className="py-2 pr-4">类型</th>
+              <th scope="col" className="py-2 pr-4">倍数</th>
+              <th scope="col" className="py-2 pr-4">日基</th>
+              <th scope="col" className="py-2 pr-4">当日工资</th>
             </tr>
           </thead>
           <tbody>

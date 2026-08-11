@@ -89,6 +89,18 @@ describe('PayForm — radio period selector', () => {
     expect(daily.checked).toBe(false);
     expect(hourly.checked).toBe(false);
   });
+
+  it('wraps the period radios in role=radiogroup with aria-label', () => {
+    render(
+      <PayForm
+        initial={{ startDate: '2026-08-11', endDate: '2026-09-10' }}
+      />,
+    );
+    const group = screen.getByRole('radiogroup', { name: '薪资周期' });
+    expect(group).toBeTruthy();
+    const radios = group.querySelectorAll('input[type="radio"]');
+    expect(radios.length).toBe(3);
+  });
 });
 
 describe('PayForm — submission flow', () => {
@@ -187,6 +199,38 @@ describe('PayForm — submission flow', () => {
     fireEvent.click(screen.getByRole('button', { name: '计算' }));
     await waitFor(() => {
       expect(screen.getByText('请输入大于 0 的薪资')).toBeTruthy();
+    });
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('rejects baseSalary above MAX_BASE_SALARY (10,000,000) client-side', async () => {
+    const spy = vi.spyOn(api, 'fetchPay').mockResolvedValue({
+      data: basePayResult(),
+      meta: { source: 'computed', generatedAt: '2026-08-11T00:00:00.000Z' },
+    });
+
+    render(
+      <PayForm
+        initial={{ startDate: '2026-08-11', endDate: '2026-09-10' }}
+      />,
+    );
+
+    // 科学计数法 + 直接大数都应被拒
+    fireEvent.change(document.getElementById('baseSalary') as HTMLInputElement, {
+      target: { value: '1e10' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '计算' }));
+    await waitFor(() => {
+      expect(screen.getByText(/薪资上限/)).toBeTruthy();
+    });
+
+    fireEvent.change(document.getElementById('baseSalary') as HTMLInputElement, {
+      target: { value: '99999999' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '计算' }));
+    await waitFor(() => {
+      expect(screen.getByText(/薪资上限/)).toBeTruthy();
     });
 
     expect(spy).not.toHaveBeenCalled();
