@@ -41,19 +41,25 @@ describe('Header', () => {
 });
 
 describe('Footer', () => {
-  it('renders the first two DISCLAIMER_PARAGRAPHS verbatim', () => {
+  it('renders the first two DISCLAIMER_PARAGRAPHS verbatim (Task 19 byte-identical)', () => {
     const { container } = render(<Footer />);
     const text = container.textContent ?? '';
-    expect(text).toContain('本网站提供的黄历、星座等内容仅供文化参考，不作为决策依据。');
-    expect(text).toContain('薪酬计算结果仅供参考，不构成法律建议。');
+    expect(text).toContain('黄历/星座内容仅供文化参考，不作为决策依据。');
+    expect(text).toContain('薪酬计算遵循《劳动法》第 44 条，不构成法律意见。');
   });
 
-  it('renders the data-source line with year, MIT, and attribution', () => {
+  it('renders the data-source line with year and attribution', () => {
     const { container } = render(<Footer />);
     const year = Number(todayInShanghai().slice(0, 4));
     const text = container.textContent ?? '';
-    expect(text).toContain(`© ${year} 节假日 · Released under the MIT License`);
+    expect(text).toContain(`© ${year} 节假日 · All rights reserved`);
     expect(text).toContain('数据来源：国务院公告 + lunar-javascript + 自研规则引擎');
+  });
+
+  it('does not assert a license that the repo has not chosen', () => {
+    const { container } = render(<Footer />);
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('MIT License');
   });
 
   it('shares the disclaimer with /about via DISCLAIMER_PARAGRAPHS', () => {

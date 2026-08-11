@@ -58,13 +58,21 @@ describe('AboutPage', () => {
     render(<AboutPage />);
     const year = Number(todayInShanghai().slice(0, 4));
     const text = document.body.textContent ?? '';
-    expect(text).toContain(`© ${year} 节假日 · Released under the MIT License`);
+    expect(text).toContain(`© ${year} 节假日 · All rights reserved`);
     // Also assert it is NOT hardcoded to 2026 (or any other literal).
     const pageSource = readFileSync(
       resolve(__dirname, '../src/app/about/page.tsx'),
       'utf8',
     );
     expect(pageSource).not.toMatch(/©\s*2026/);
+  });
+
+  it('data-source section is honest about manual updates, not cron', () => {
+    // 仓库没有 cron；必须诚实说"手动"
+    render(<AboutPage />);
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('手动定期更新');
+    expect(text).toContain('非实时同步');
   });
 
   it('shares the disclaimer with Footer via DISCLAIMER_PARAGRAPHS', () => {

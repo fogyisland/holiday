@@ -34,7 +34,7 @@ describe('DISCLAIMER_PARAGRAPHS', () => {
 
 describe('COPYRIGHT_LINE', () => {
   it('returns the expected string for a given year', () => {
-    expect(COPYRIGHT_LINE(2026)).toBe('© 2026 节假日 · Released under the MIT License');
+    expect(COPYRIGHT_LINE(2026)).toBe('© 2026 节假日 · All rights reserved');
   });
 
   it('uses the year argument verbatim', () => {
@@ -42,8 +42,11 @@ describe('COPYRIGHT_LINE', () => {
     expect(COPYRIGHT_LINE(2030)).toContain('2030');
   });
 
-  it('mentions the MIT License', () => {
-    expect(COPYRIGHT_LINE(2026)).toContain('MIT License');
+  it('does not assert a license that the repo has not chosen', () => {
+    // 仓库根目录尚无 LICENSE 文件；COPYRIGHT_LINE 不能虚构许可证。
+    expect(COPYRIGHT_LINE(2026)).not.toContain('MIT');
+    expect(COPYRIGHT_LINE(2026)).not.toContain('Apache');
+    expect(COPYRIGHT_LINE(2026)).not.toContain('GPL');
   });
 });
 

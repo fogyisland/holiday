@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { todayInShanghai } from '@/lib/date';
 import {
   COPYRIGHT_LINE,
@@ -31,7 +30,7 @@ export default function AboutPage() {
         <p className="leading-relaxed text-gray-700">
           节假日是一个面向中国用户的节假日与文化参考站点，提供节假日年历、
           黄历、星座运势与法定薪酬计算四类功能。本站为个人项目，由
-          &ldquo;节假日&rdquo; 团队维护，目标是提供合规、克制、不接广告的工具型内容。
+          "节假日" 团队维护，目标是提供合规、克制、不接广告的工具型内容。
           所有计算与展示均以中国大陆现行法规及国务院公告为准。
         </p>
       </section>
@@ -40,8 +39,9 @@ export default function AboutPage() {
       <section className="py-6">
         <h2 className="mb-3 text-2xl font-semibold">数据来源说明</h2>
         <p className="mb-3 leading-relaxed text-gray-700">
-          本站数据为定时任务快照，<strong>非实时同步</strong> gov.cn。当前页面的
-          数据更新截止 {snapshotDate}，具体抓取窗口详见站内公告。
+          本站数据通过 <code>scripts/seed.sh</code> <strong>手动定期更新</strong>
+          （调用 data-ingest CLI），<strong>非实时同步</strong> gov.cn。
+          当前页面的数据更新截止 {snapshotDate}，具体抓取窗口详见站内公告。
           gov.cn 国务院公告是唯一权威来源；本站仅做收录与排版，不另行核实最新调休通知。
         </p>
         <ul className="list-disc space-y-1 pl-6 text-gray-700">
@@ -74,14 +74,8 @@ export default function AboutPage() {
       <section className="py-6">
         <h2 className="mb-3 text-2xl font-semibold">联系方式</h2>
         <p className="leading-relaxed text-gray-700">
-          反馈、纠错与合作建议，请通过{' '}
-          <Link
-            href="https://github.com/fogyisland/holiday/issues"
-            className="underline hover:text-holiday-legal"
-          >
-            在 GitHub 上提 issue
-          </Link>
-          。本站不公开电话或邮箱。
+          反馈、纠错与合作建议，请通过 GitHub 仓库的 issue 区提交。
+          本站不公开电话或邮箱——具体仓库地址见部署方提供的访问入口。
         </p>
       </section>
 
