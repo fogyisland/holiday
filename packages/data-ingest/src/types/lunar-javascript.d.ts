@@ -34,5 +34,7 @@ declare module 'lunar-javascript' {
     getYearInGanZhi(): string;
     getMonthInGanZhi(): string;
     getDayInGanZhi(): string;
+    getDayZhi(): string;
+    getDayChongDesc(): string;
   }
 }
