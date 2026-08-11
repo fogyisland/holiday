@@ -30,3 +30,44 @@ export function fetchDays(year: number): Promise<{ data: Day[]; meta: { source: 
 export function fetchAlmanac(date: string): Promise<{ data: Almanac[]; meta: { source: string; generatedAt: string } }> {
   return apiFetch(`/api/v1/almanac?date=${date}`);
 }
+
+/**
+ * API 返回的"星座"形状：对齐 `apps/api/src/schemas/horoscope.ts`，不是 `packages/shared`
+ * 里那个老 schema（老 schema 把分数平铺，没有 `scores`/`text` 嵌套）。
+ * 这里重新声明以保证字段集合精确——同时把 nullable 字段区分清楚，避免调用方混用。
+ */
+export interface HoroscopeResponseItem {
+  date: string;
+  sign: string;
+  nameZh: string;
+  dateFrom: string;
+  dateTo: string;
+  element: string;
+  scores: {
+    overall: number;
+    love: number;
+    career: number;
+    wealth: number;
+    health: number;
+  };
+  text: {
+    overall: string | null;
+    love: string | null;
+    career: string | null;
+    wealth: string | null;
+    health: string | null;
+  };
+  luckyColor: string | null;
+  luckyNumber: number | null;
+}
+
+export interface HoroscopeResponse {
+  data: HoroscopeResponseItem[];
+  meta: { source: string; generatedAt: string };
+}
+
+export function fetchHoroscope(date: string, sign?: string): Promise<HoroscopeResponse> {
+  const qs = new URLSearchParams({ date });
+  if (sign) qs.set('sign', sign);
+  return apiFetch<HoroscopeResponse>(`/api/v1/horoscope?${qs.toString()}`);
+}
