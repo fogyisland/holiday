@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import etag from '@fastify/etag';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import healthRoutes from './routes/health.js';
 import daysRoutes from './routes/days.js';
 import almanacRoutes from './routes/almanac.js';
@@ -44,7 +45,7 @@ export async function buildServer(dbPath: string) {
 function isMainModule(): boolean {
   if (!process.argv[1]) return false;
   try {
-    const entryUrl = new URL(`file://${process.argv[1]}`).href;
+    const entryUrl = pathToFileURL(process.argv[1]).href;
     const selfUrl = new URL(import.meta.url).href;
     return entryUrl === selfUrl;
   } catch {
