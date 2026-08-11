@@ -14,7 +14,7 @@ export function YiJiList({ yi, ji }: { yi: string[]; ji: string[] }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-gray-400">—</p>
+          <p className="mt-2 text-sm text-gray-600">—</p>
         )}
       </div>
       <div>
@@ -26,7 +26,7 @@ export function YiJiList({ yi, ji }: { yi: string[]; ji: string[] }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-gray-400">—</p>
+          <p className="mt-2 text-sm text-gray-600">—</p>
         )}
       </div>
     </div>

@@ -2,6 +2,17 @@
 
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { cn } from '@/lib/utils';
+import { FOCUS_RING } from '@/lib/a11y';
+
+/**
+ * 输入框外观：底色跟随节气 surface，边框走 season.border；
+ * 焦点环用统一的 `FOCUS_RING`，保证键盘用户在任何节气配色下都看得见焦点。
+ */
+const INPUT_CLASS = cn(
+  'rounded border border-season-border bg-season-surface px-3 py-1.5 text-sm text-season-text',
+  FOCUS_RING,
+);
 
 function DatePickerInner({
   value,
@@ -17,6 +28,7 @@ function DatePickerInner({
   return (
     <input
       type="date"
+      aria-label="选择日期"
       value={value}
       onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
         const next = e.target.value;
@@ -29,7 +41,7 @@ function DatePickerInner({
         sp.set(paramName, next);
         router.replace(`?${sp.toString()}`);
       }}
-      className="rounded border border-gray-300 px-3 py-1.5 text-sm"
+      className={INPUT_CLASS}
     />
   );
 }
@@ -48,7 +60,7 @@ export function DatePicker({
   basePath?: string | null;
 }) {
   return (
-    <Suspense fallback={<input type="date" defaultValue={value} disabled className="rounded border border-gray-300 px-3 py-1.5 text-sm" />}>
+    <Suspense fallback={<input type="date" aria-label="选择日期" defaultValue={value} disabled className={INPUT_CLASS} />}>
       <DatePickerInner value={value} paramName={paramName} basePath={basePath} />
     </Suspense>
   );

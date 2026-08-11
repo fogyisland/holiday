@@ -28,7 +28,7 @@ function GanzhiLine({ almanac }: { almanac: Almanac }) {
   ].filter((p): p is string => p !== null);
   if (parts.length === 0) return null;
   return (
-    <p className="mt-1 text-xs text-gray-500">干支 {parts.join(' ')}</p>
+    <p className="mt-1 text-xs text-gray-600">干支 {parts.join(' ')}</p>
   );
 }
 
@@ -41,7 +41,7 @@ function ChongLine({ almanac }: { almanac: Almanac }) {
   if (chong === null && xingxiu === null) return null;
   return (
     <div className="mt-4">
-      <p className="text-xs text-gray-500">冲煞 · 星宿</p>
+      <p className="text-xs text-gray-600">冲煞 · 星宿</p>
       <p className="text-sm">
         {chong ?? '—'}
         {xingxiu ? ` · 星宿 ${xingxiu}` : ''}
@@ -62,7 +62,7 @@ function PengzuBlock({ pengzu }: { pengzu: Almanac['pengzu'] }) {
   if (!gan && !zhi) return null;
   return (
     <div className="mt-4">
-      <p className="text-xs text-gray-500">彭祖百忌</p>
+      <p className="text-xs text-gray-600">彭祖百忌</p>
       {gan && <p className="mt-1 text-xs">{gan}</p>}
       {zhi && <p className="mt-1 text-xs">{zhi}</p>}
     </div>
@@ -72,7 +72,7 @@ function PengzuBlock({ pengzu }: { pengzu: Almanac['pengzu'] }) {
 function JoinLine({ label, items }: { label: string; items: string[] }) {
   return (
     <div className="mt-4">
-      <p className="text-xs text-gray-500">{label}</p>
+      <p className="text-xs text-gray-600">{label}</p>
       <p className="text-sm">{items.length > 0 ? items.join(' · ') : '—'}</p>
     </div>
   );
@@ -85,7 +85,7 @@ export function AlmanacPanel({ almanac }: { almanac: Almanac }) {
   return (
     <Card>
       <div className="mb-4">
-        <p className="text-sm text-gray-500">{almanac.date}</p>
+        <p className="text-sm text-gray-600">{almanac.date}</p>
         <LunarLine almanac={almanac} />
         <GanzhiLine almanac={almanac} />
       </div>

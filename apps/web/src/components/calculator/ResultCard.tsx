@@ -1,8 +1,7 @@
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { CNY } from '@/lib/format';
 import type { PaySummary } from '@holiday/shared';
-
-const CNY = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
 
 /**
  * 薪酬汇总卡片：6 个数字（总天数 / 法定 / 休息 / 工作 / 日基 / 总工资）。
@@ -50,7 +49,7 @@ function Stat({
 }) {
   return (
     <div>
-      <p className="text-xs text-gray-500">{label}</p>
+      <p className="text-xs text-gray-600">{label}</p>
       <p className={strong ? 'mt-1 text-xl font-semibold' : 'mt-1 text-lg'}>{value}</p>
       {badge && <div className="mt-1">{badge}</div>}
     </div>

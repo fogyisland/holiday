@@ -1,9 +1,15 @@
+import type { Metadata } from 'next';
 import { todayInShanghai } from '@/lib/date';
 import {
   COPYRIGHT_LINE,
   DATA_SOURCE_LINE,
   DISCLAIMER_PARAGRAPHS,
 } from '@/lib/legal';
+
+export const metadata: Metadata = {
+  title: '关于',
+  description: '节假日站点的项目介绍、数据来源说明、免责声明与版权声明。',
+};
 
 export const dynamic = 'force-static';
 
@@ -20,7 +26,7 @@ export default function AboutPage() {
   return (
     <div className="mx-auto max-w-3xl p-4">
       <h1 className="mb-2 text-3xl font-bold">关于本网站</h1>
-      <p className="mb-6 text-sm text-gray-500">
+      <p className="mb-6 text-sm text-gray-600">
         最后更新：{snapshotDate}
       </p>
 
@@ -30,7 +36,7 @@ export default function AboutPage() {
         <p className="leading-relaxed text-gray-700">
           节假日是一个面向中国用户的节假日与文化参考站点，提供节假日年历、
           黄历、星座运势与法定薪酬计算四类功能。本站为个人项目，由
-          "节假日" 团队维护，目标是提供合规、克制、不接广告的工具型内容。
+          “节假日” 团队维护，目标是提供合规、克制、不接广告的工具型内容。
           所有计算与展示均以中国大陆现行法规及国务院公告为准。
         </p>
       </section>

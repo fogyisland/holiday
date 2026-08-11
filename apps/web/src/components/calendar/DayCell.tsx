@@ -15,7 +15,8 @@ export function DayCell({ day }: { day: Day }) {
   const isLegal = day.dayType === 'legal' || day.isLegalHoliday;
   const isRest = day.dayType === 'rest' || day.isObservedOff;
 
-  let bg = 'bg-white';
+  // 普通工作日走节气表面色；下面三种特殊日仍用 holiday.* 语义色，语义优先于主题。
+  let bg = 'bg-season-surface';
   let label: string | null = null;
   let labelClass = '';
 

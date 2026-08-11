@@ -55,7 +55,7 @@ export function UpcomingHolidays({ days }: { days: Day[] }) {
         {groups.map((h) => (
           <li key={`${h.name}-${h.start}`} className="flex justify-between border-b pb-2 text-sm">
             <span>{h.name}</span>
-            <span className="text-gray-500">{h.start} ~ {h.end}</span>
+            <span className="text-gray-600">{h.start} ~ {h.end}</span>
           </li>
         ))}
       </ul>

@@ -37,7 +37,7 @@ export function HoroscopeCard({ data }: { data: HoroscopeResponseItem }) {
     <Card>
       <div className="mb-4 flex items-baseline justify-between">
         <h2 className="text-2xl font-bold">{data.nameZh}</h2>
-        <span className="text-xs text-gray-500">{data.element}</span>
+        <span className="text-xs text-gray-600">{data.element}</span>
       </div>
       <div className="space-y-2">
         {SCORE_ROWS.map(({ key, label }) => (
@@ -50,7 +50,7 @@ export function HoroscopeCard({ data }: { data: HoroscopeResponseItem }) {
           if (value === null || value === '') return null;
           return (
             <p key={key}>
-              <span className="text-gray-500">{label}：</span>
+              <span className="text-gray-600">{label}：</span>
               {value}
             </p>
           );
@@ -60,13 +60,13 @@ export function HoroscopeCard({ data }: { data: HoroscopeResponseItem }) {
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t pt-4 text-sm">
           {data.luckyColor !== null && (
             <span>
-              <span className="text-gray-500">幸运色：</span>
+              <span className="text-gray-600">幸运色：</span>
               {data.luckyColor}
             </span>
           )}
           {data.luckyNumber !== null && (
             <span>
-              <span className="text-gray-500">幸运数字：</span>
+              <span className="text-gray-600">幸运数字：</span>
               {data.luckyNumber}
             </span>
           )}

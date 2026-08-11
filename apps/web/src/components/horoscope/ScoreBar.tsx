@@ -6,7 +6,7 @@ export function ScoreBar({ label, score }: { label: string; score: number }) {
   const safe = Math.max(1, Math.min(5, Math.round(score)));
   return (
     <div className="flex items-center gap-3" data-score={safe}>
-      <span className="w-16 shrink-0 text-sm text-gray-500">{label}</span>
+      <span className="w-16 shrink-0 text-sm text-gray-600">{label}</span>
       <div className="flex flex-1 gap-1" role="img" aria-label={`${label} ${safe}/5`}>
         {[1, 2, 3, 4, 5].map((i) => (
           <div

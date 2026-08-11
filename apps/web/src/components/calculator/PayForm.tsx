@@ -3,11 +3,19 @@
 import { useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
+import { FOCUS_RING } from '@/lib/a11y';
 import { fetchPay } from '@/lib/api';
 import type { PayInput, PayResult, SalaryPeriod } from '@holiday/shared';
 import { ResultCard } from './ResultCard';
 import { ResultTable } from './ResultTable';
 import { RulesList } from './RulesList';
+
+/** 三个输入框共用：节气表面色 + 统一焦点环。 */
+const INPUT_CLASS = cn(
+  'rounded border border-season-border bg-season-surface px-3 py-1.5 text-sm text-season-text',
+  FOCUS_RING,
+);
 
 type Period = SalaryPeriod;
 
@@ -114,7 +122,7 @@ export function PayForm({ initial }: PayFormProps) {
       <Card>
         <div className="space-y-4">
           <div>
-            <p className="mb-2 text-sm text-gray-500">薪资周期</p>
+            <p className="mb-2 text-sm text-gray-600">薪资周期</p>
             <div role="radiogroup" aria-label="薪资周期" className="flex gap-4">
               {PERIODS.map((p) => {
                 const id = `period-${p.value}`;
@@ -127,6 +135,7 @@ export function PayForm({ initial }: PayFormProps) {
                       value={p.value}
                       checked={period === p.value}
                       onChange={() => setPeriod(p.value)}
+                      className={FOCUS_RING}
                     />
                     {p.label}
                   </label>
@@ -136,7 +145,7 @@ export function PayForm({ initial }: PayFormProps) {
           </div>
 
           <div>
-            <label htmlFor="baseSalary" className="mb-2 block text-sm text-gray-500">
+            <label htmlFor="baseSalary" className="mb-2 block text-sm text-gray-600">
               基础薪资（{prefix}）
             </label>
             <input
@@ -146,13 +155,13 @@ export function PayForm({ initial }: PayFormProps) {
               step="0.01"
               value={Number.isFinite(baseSalary) ? baseSalary : ''}
               onChange={onSalaryChange}
-              className="rounded border border-gray-300 px-3 py-1.5 text-sm"
+              className={INPUT_CLASS}
             />
           </div>
 
           <div className="flex flex-wrap gap-4">
             <div>
-              <label htmlFor="startDate" className="mb-2 block text-sm text-gray-500">
+              <label htmlFor="startDate" className="mb-2 block text-sm text-gray-600">
                 开始日期
               </label>
               <input
@@ -160,11 +169,11 @@ export function PayForm({ initial }: PayFormProps) {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="rounded border border-gray-300 px-3 py-1.5 text-sm"
+                className={INPUT_CLASS}
               />
             </div>
             <div>
-              <label htmlFor="endDate" className="mb-2 block text-sm text-gray-500">
+              <label htmlFor="endDate" className="mb-2 block text-sm text-gray-600">
                 结束日期
               </label>
               <input
@@ -172,19 +181,23 @@ export function PayForm({ initial }: PayFormProps) {
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="rounded border border-gray-300 px-3 py-1.5 text-sm"
+                className={INPUT_CLASS}
               />
             </div>
           </div>
 
           <div className="flex items-center gap-4">
-            <Button type="button" onClick={onSubmit} disabled={submitting}>
+            {/*
+              aria-busy 让读屏在请求进行中播报"忙"，配合 disabled 一起用：
+              disabled 只说明"不能点"，不说明"正在处理"（关闭 Task 24 的 Minor 项）。
+            */}
+            <Button type="button" onClick={onSubmit} disabled={submitting} aria-busy={submitting}>
               {submitting ? '计算中…' : '计算'}
             </Button>
             <button
               type="button"
               onClick={onReset}
-              className="text-sm text-gray-500 underline hover:text-gray-700"
+              className={cn('rounded text-sm text-gray-600 underline hover:text-gray-700', FOCUS_RING)}
             >
               重置
             </button>

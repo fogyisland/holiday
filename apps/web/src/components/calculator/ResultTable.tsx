@@ -1,8 +1,7 @@
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { CNY } from '@/lib/format';
 import type { DayPay, DayType } from '@holiday/shared';
-
-const CNY = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
 
 const TYPE_LABELS: Record<DayType, string> = {
   legal: '法定',
@@ -21,7 +20,7 @@ export function ResultTable({ breakdown }: { breakdown: DayPay[] }) {
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-gray-200 text-left text-xs text-gray-500">
+            <tr className="border-b border-gray-200 text-left text-xs text-gray-600">
               <th scope="col" className="py-2 pr-4">日期</th>
               <th scope="col" className="py-2 pr-4">名称</th>
               <th scope="col" className="py-2 pr-4">类型</th>

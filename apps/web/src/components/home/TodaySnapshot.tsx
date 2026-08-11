@@ -17,10 +17,12 @@ const BADGE_BY_TYPE: Record<DayType, { variant: 'legal' | 'rest' | 'work'; label
 export function TodaySnapshot({ today, weekday, nextHoliday }: TodayProps) {
   const meta = BADGE_BY_TYPE[today.dayType];
   return (
-    <Card className="bg-gradient-to-br from-holiday-legal/5 to-holiday-rest/5">
+    // 首屏卡片用当日节气的渐变（`bg-season-gradient` 的端点来自 CSS 变量），
+    // 取代原先固定的红/橙品牌渐变——首页是节气主题最该被看见的位置。
+    <Card className="bg-season-gradient">
       <div className="flex items-baseline justify-between">
         <div>
-          <p className="text-sm text-gray-500">{today.date} · {weekday}</p>
+          <p className="text-sm text-gray-600">{today.date} · {weekday}</p>
           <h1 className="mt-1 text-4xl font-bold">{today.holidayName ?? '今日工作日'}</h1>
         </div>
         <Badge variant={meta.variant}>{meta.label}</Badge>

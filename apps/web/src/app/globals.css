@@ -2,5 +2,25 @@
 @tailwind components;
 @tailwind utilities;
 
+/**
+ * 节气主题变量的中性兜底。
+ *
+ * 真值由 `layout.tsx` 在 `<html>` 上内联注入（每天只有一套，约 300 字节）。
+ * 这里的 `:root` 只是保险：若某个页面绕过了 RootLayout，或注入失败，
+ * 站点会退回到"白卡片 + 灰边框"的中性外观，而不是变量为空导致颜色塌陷。
+ *
+ * 值是 `R G B` 空格分隔的通道，配合 Tailwind 的
+ * `rgb(var(--season-x) / <alpha-value>)` 使用。
+ */
+:root {
+  --season-bg: 255 255 255;
+  --season-surface: 255 255 255;
+  --season-border: 229 231 235; /* gray-200 */
+  --season-accent: 55 65 81; /* gray-700 */
+  --season-text: 17 24 39; /* gray-900 */
+  --season-gradient-from: #ffffff;
+  --season-gradient-to: #f3f4f6;
+}
+
 html { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-body { @apply bg-white text-gray-900; }
+body { @apply bg-season-bg text-season-text; }

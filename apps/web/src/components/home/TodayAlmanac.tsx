@@ -9,7 +9,7 @@ export function TodayAlmanac({ almanac }: { almanac: Almanac | null }) {
   return (
     <Card>
       <h3 className="mb-3 text-lg font-semibold">今日黄历</h3>
-      {lunarLine && <p className="text-sm text-gray-500">{lunarLine}</p>}
+      {lunarLine && <p className="text-sm text-gray-600">{lunarLine}</p>}
       <div className="mt-4 grid grid-cols-2 gap-4">
         <div>
           <p className="text-xs text-holiday-yi">宜</p>

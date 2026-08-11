@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import { FOCUS_RING } from '@/lib/a11y';
 
 const NAV = [
   { href: '/holidays', label: '节假日' },
@@ -10,12 +12,16 @@ const NAV = [
 
 export function Header() {
   return (
-    <header className="border-b border-gray-200 bg-white">
+    <header className="border-b border-season-border bg-season-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
-        <Link href="/" className="text-xl font-bold text-holiday-legal">节假日</Link>
+        <Link href="/" className={cn('rounded text-xl font-bold text-holiday-legal', FOCUS_RING)}>节假日</Link>
         <nav className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="text-gray-700 hover:text-holiday-legal">
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn('rounded text-gray-700 hover:text-holiday-legal', FOCUS_RING)}
+            >
               {item.label}
             </Link>
           ))}

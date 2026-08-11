@@ -8,7 +8,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: false,
-    include: ['test/**/*.test.{ts,tsx}'],
+    // `test/` 放页面/组件测试；`src/` 允许纯逻辑模块把单测与实现放在一起（co-located）。
+    include: ['test/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
   },
   resolve: {
     alias: {

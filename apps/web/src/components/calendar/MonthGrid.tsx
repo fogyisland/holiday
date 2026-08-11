@@ -34,7 +34,7 @@ export function MonthGrid({ year, month, days }: { year: number; month: number; 
       <h3 className="mb-2 text-center text-sm font-semibold">{monthName}</h3>
       <div className="grid grid-cols-7 gap-0.5">
         {WEEKDAY_LABELS.map((w) => (
-          <div key={w} className="text-center text-xs text-gray-500">{w}</div>
+          <div key={w} className="text-center text-xs text-gray-600">{w}</div>
         ))}
         {Array.from({ length: firstWeekday }, (_, i) => (
           <div key={`pad-${i}`} />
