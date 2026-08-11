@@ -1,0 +1,48 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import etag from '@fastify/etag';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import healthRoutes from './routes/health.js';
+
+export async function buildServer(dbPath: string) {
+  const app = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? 'info' },
+  });
+
+  await app.register(cors, { origin: false });
+  await app.register(etag);
+  await app.register(rateLimit, {
+    max: 100,
+    timeWindow: '1 minute',
+    cache: 10_000,
+  });
+
+  app.addHook('onRequest', async (req, reply) => {
+    const headerVal = req.headers['x-request-id'];
+    const requestId = typeof headerVal === 'string' && headerVal.length > 0 ? headerVal : randomUUID();
+    req.headers['x-request-id'] = requestId;
+    reply.header('X-Request-Id', requestId);
+  });
+
+  await app.register(healthRoutes);
+
+  // Touch dbPath so the parameter is exercised even if no routes use it yet.
+  // Future tasks will wire it into repositories.
+  void dbPath;
+
+  return app;
+}
+
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+if (isMain) {
+  const dbPath = process.env.DB_PATH ?? join(process.cwd(), 'data/holiday.db');
+  const port = Number(process.env.PORT ?? 4000);
+  buildServer(dbPath).then((app) => {
+    app.listen({ port, host: '0.0.0.0' }).catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  });
+}
