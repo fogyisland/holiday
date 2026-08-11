@@ -7,6 +7,8 @@ import { fetchAndParseYear } from './sources/govCn.js';
 import type { Day as DayType, Horoscope } from '@holiday/shared';
 import type { ParsedNotice } from './parsers/holidayNotice.js';
 import { dateRange } from '@holiday/shared';
+import { dirname } from 'node:path';
+import { mkdirSync } from 'node:fs';
 
 export interface IngestResult {
   year: number;
@@ -105,4 +107,110 @@ export function applyOfficialOverrides(days: DayType[], notice: ParsedNotice): D
   }
 
   return Array.from(map.values());
+}
+
+/**
+ * Parse a sequence of CLI args into an array of years.
+ *
+ * Supports two shapes:
+ *   --regenerate --years 2026 2027 2028
+ *   --regenerate 2026 2027 2028
+ *
+ * Returns only positive integer years; non-numeric entries are ignored.
+ */
+function parseYearsArgs(args: string[]): number[] {
+  const stopIdx = args.indexOf('--years');
+  const tail = stopIdx >= 0 ? args.slice(stopIdx + 1) : args.slice(1);
+  const out: number[] = [];
+  for (const tok of tail) {
+    if (tok.startsWith('--')) break;
+    const n = Number(tok);
+    if (Number.isInteger(n) && n > 0) out.push(n);
+  }
+  return out;
+}
+
+/**
+ * CLI entrypoint. Invoked when this module is the process entry (e.g.
+ * `node packages/data-ingest/dist/index.js --regenerate --years 2026`).
+ *
+ * Subcommands:
+ *   --regenerate --years Y1 [Y2 ...]   ingest each year into DB_PATH
+ *   --validate --year Y                run validateDays on a generated year
+ *   --poll                             TODO: discover gov.cn slugs
+ *
+ * Exit codes:
+ *   0  success / OK
+ *   1  failure (invalid args, validation errors, runtime errors)
+ */
+export async function main(argv: string[]): Promise<number> {
+  const cmd = argv[0];
+  const dbPath = process.env.DB_PATH ?? 'data/holiday.db';
+
+  if (cmd === '--regenerate') {
+    const years = parseYearsArgs(argv);
+    if (years.length === 0) {
+      console.error('Error: --regenerate requires at least one --years value');
+      return 1;
+    }
+    mkdirSync(dirname(dbPath), { recursive: true });
+    for (const year of years) {
+      const result = await ingestYear(year, dbPath);
+      console.log(
+        `[ingest] year=${result.year} days=${result.days} almanac=${result.almanac} horoscope=${result.horoscope} source=${result.source}`,
+      );
+    }
+    return 0;
+  }
+
+  if (cmd === '--validate') {
+    const yIdx = argv.indexOf('--year');
+    const year = Number(yIdx >= 0 ? argv[yIdx + 1] : argv[1]);
+    if (!Number.isInteger(year) || year <= 0) {
+      console.error('Error: --validate requires --year YYYY');
+      return 1;
+    }
+    const days = generateDaysForYear(year);
+    const result = validateDays(days);
+    if (result.ok) {
+      console.log(`OK`);
+      return 0;
+    }
+    for (const err of result.errors) console.error(err);
+    return 1;
+  }
+
+  if (cmd === '--poll') {
+    console.log('[poll] TODO: discover gov.cn slugs and persist notices');
+    return 0;
+  }
+
+  console.error(`Unknown command: ${String(cmd)}`);
+  console.error('Usage:');
+  console.error('  --regenerate --years Y1 [Y2 ...]');
+  console.error('  --validate  --year YYYY');
+  console.error('  --poll');
+  return 1;
+}
+
+function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    const entryUrl = new URL(`file://${process.argv[1]}`).href;
+    const selfUrl = new URL(import.meta.url).href;
+    return entryUrl === selfUrl;
+  } catch {
+    return process.argv[1].endsWith('index.js') || process.argv[1].endsWith('index.ts');
+  }
+}
+
+if (isMainModule()) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exit(code);
+    })
+    .catch((err: unknown) => {
+      console.error(err);
+      process.exit(1);
+    });
 }

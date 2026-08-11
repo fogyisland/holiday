@@ -6,6 +6,12 @@ import type Database from 'better-sqlite3';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export function runMigrations(db: Database.Database): void {
-  const sql = readFileSync(join(__dirname, 'schema.sql'), 'utf-8');
+  const sqlPath = join(__dirname, 'schema.sql');
+  let sql: string;
+  try {
+    sql = readFileSync(sqlPath, 'utf-8');
+  } catch {
+    sql = readFileSync(join(__dirname, '..', 'src', 'schema.sql'), 'utf-8');
+  }
   db.exec(sql);
 }
