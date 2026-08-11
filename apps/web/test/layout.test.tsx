@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render } from '@testing-library/react';
 import { Header } from '../src/components/layout/Header';
 import { Footer } from '../src/components/layout/Footer';
+import { todayInShanghai } from '../src/lib/date';
 
 const EXPECTED_NAV = [
   { href: '/holidays', label: '节假日' },
@@ -38,15 +41,28 @@ describe('Header', () => {
 });
 
 describe('Footer', () => {
-  it('renders both disclaimer lines verbatim', () => {
+  it('renders the first two DISCLAIMER_PARAGRAPHS verbatim', () => {
     const { container } = render(<Footer />);
     const text = container.textContent ?? '';
-    expect(text).toContain('黄历/星座内容仅供文化参考，不作为决策依据。');
-    expect(text).toContain('薪酬计算遵循《劳动法》第 44 条，不构成法律意见。');
+    expect(text).toContain('本网站提供的黄历、星座等内容仅供文化参考，不作为决策依据。');
+    expect(text).toContain('薪酬计算结果仅供参考，不构成法律建议。');
   });
 
-  it('renders the data-source line', () => {
+  it('renders the data-source line with year, MIT, and attribution', () => {
     const { container } = render(<Footer />);
-    expect(container.textContent).toContain('© 节假日 · 数据来源：国务院公告 + 规则引擎');
+    const year = Number(todayInShanghai().slice(0, 4));
+    const text = container.textContent ?? '';
+    expect(text).toContain(`© ${year} 节假日 · Released under the MIT License`);
+    expect(text).toContain('数据来源：国务院公告 + lunar-javascript + 自研规则引擎');
+  });
+
+  it('shares the disclaimer with /about via DISCLAIMER_PARAGRAPHS', () => {
+    // Refactor guard: Footer must import DISCLAIMER_PARAGRAPHS from lib/legal.
+    const footerSource = readFileSync(
+      resolve(__dirname, '../src/components/layout/Footer.tsx'),
+      'utf8',
+    );
+    expect(footerSource).toContain('DISCLAIMER_PARAGRAPHS');
+    expect(footerSource).toContain('@/lib/legal');
   });
 });
