@@ -112,7 +112,7 @@ export function createQueries(db: Database.Database) {
       return rows.map(rowToDay);
     },
     upsertAlmanac(row: Almanac): void {
-      const payload = {
+      const payload: AlmanacBind = {
         ...row,
         yi: JSON.stringify(row.yi),
         ji: JSON.stringify(row.ji),
@@ -120,17 +120,17 @@ export function createQueries(db: Database.Database) {
         xiongshen: JSON.stringify(row.xiongshen),
         pengzu: JSON.stringify(row.pengzu),
       };
-      stmts.upsertAlmanac.run(payload as any);
+      stmts.upsertAlmanac.run(payload);
     },
     getAlmanac(date: string): Almanac | null {
-      const row = stmts.getAlmanac.get(date) as any;
+      const row = stmts.getAlmanac.get(date) as AlmanacRow | undefined;
       return row ? rowToAlmanac(row) : null;
     },
     upsertHoroscope(row: Horoscope): void {
       stmts.upsertHoroscope.run(row);
     },
     getHoroscope(date: string, sign: string): Horoscope | null {
-      const row = stmts.getHoroscope.get(date, sign) as any;
+      const row = stmts.getHoroscope.get(date, sign) as HoroscopeRow | undefined;
       return row ? rowToHoroscope(row) : null;
     },
     getAllZodiacSigns(): ZodiacSign[] {
@@ -138,7 +138,7 @@ export function createQueries(db: Database.Database) {
       return rows.map(rowToZodiacSign);
     },
     getHolidaysMeta(id: string): HolidaysMeta | null {
-      const row = stmts.getHolidaysMeta.get(id) as any;
+      const row = stmts.getHolidaysMeta.get(id) as HolidaysMetaRow | undefined;
       return row ? rowToHolidaysMeta(row) : null;
     },
   };
@@ -151,6 +151,82 @@ interface ZodiacSignRow {
   date_from: string;
   date_to: string;
   element: string;
+}
+
+interface AlmanacRow {
+  date: string;
+  lunar_year: string | null;
+  lunar_month: number | null;
+  lunar_day: number | null;
+  month_zh: string | null;
+  day_zh: string | null;
+  ganzhi_year: string | null;
+  ganzhi_month: string | null;
+  ganzhi_day: string | null;
+  yi: string | null;
+  ji: string | null;
+  chong: string | null;
+  xingxiu: string | null;
+  jishen: string | null;
+  xiongshen: string | null;
+  cai_shen: string | null;
+  xi_shen: string | null;
+  fu_shen: string | null;
+  pengzu: string | null;
+  source: string;
+}
+
+interface HoroscopeRow {
+  date: string;
+  sign: string;
+  overall: number;
+  love: number;
+  career: number;
+  wealth: number;
+  health: number;
+  overall_text: string | null;
+  love_text: string | null;
+  career_text: string | null;
+  wealth_text: string | null;
+  health_text: string | null;
+  lucky_color: string | null;
+  lucky_number: number | null;
+  source: string;
+}
+
+interface HolidaysMetaRow {
+  id: string;
+  name_zh: string;
+  name_en: string | null;
+  description: string | null;
+  origin: string | null;
+  customs: string | null;
+  taboos: string | null;
+  food: string | null;
+  greeting: string | null;
+}
+
+interface AlmanacBind {
+  date: string;
+  lunarYear: string | null;
+  lunarMonth: number | null;
+  lunarDay: number | null;
+  monthZh: string | null;
+  dayZh: string | null;
+  ganzhiYear: string | null;
+  ganzhiMonth: string | null;
+  ganzhiDay: string | null;
+  yi: string;
+  ji: string;
+  chong: string | null;
+  xingxiu: string | null;
+  jishen: string;
+  xiongshen: string;
+  caiShen: string | null;
+  xiShen: string | null;
+  fuShen: string | null;
+  pengzu: string;
+  source: string;
 }
 
 function rowToZodiacSign(row: ZodiacSignRow): ZodiacSign {
@@ -180,7 +256,7 @@ function rowToDay(row: DayRow): Day {
   };
 }
 
-function rowToAlmanac(row: any): Almanac {
+function rowToAlmanac(row: AlmanacRow): Almanac {
   return {
     date: row.date,
     lunarYear: row.lunar_year,
@@ -201,11 +277,11 @@ function rowToAlmanac(row: any): Almanac {
     xiShen: row.xi_shen,
     fuShen: row.fu_shen,
     pengzu: JSON.parse(row.pengzu ?? '{}'),
-    source: row.source,
+    source: row.source as Almanac['source'],
   };
 }
 
-function rowToHoroscope(row: any): Horoscope {
+function rowToHoroscope(row: HoroscopeRow): Horoscope {
   return {
     date: row.date,
     sign: row.sign,
@@ -221,11 +297,11 @@ function rowToHoroscope(row: any): Horoscope {
     healthText: row.health_text,
     luckyColor: row.lucky_color,
     luckyNumber: row.lucky_number,
-    source: row.source,
+    source: row.source as Horoscope['source'],
   };
 }
 
-function rowToHolidaysMeta(row: any): HolidaysMeta {
+function rowToHolidaysMeta(row: HolidaysMetaRow): HolidaysMeta {
   return {
     id: row.id,
     nameZh: row.name_zh,
