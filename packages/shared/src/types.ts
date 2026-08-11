@@ -50,3 +50,65 @@ export interface PayResult {
   breakdown: DayPay[];
   rulesApplied: string[];
 }
+
+export interface Almanac {
+  date: string;
+  lunarYear: string | null;
+  lunarMonth: number | null;
+  lunarDay: number | null;
+  monthZh: string | null;
+  dayZh: string | null;
+  ganzhiYear: string | null;
+  ganzhiMonth: string | null;
+  ganzhiDay: string | null;
+  yi: string[];
+  ji: string[];
+  chong: string | null;
+  xingxiu: string | null;
+  jishen: string[];
+  xiongshen: string[];
+  caiShen: string | null;
+  xiShen: string | null;
+  fuShen: string | null;
+  pengzu: { gan: string; zhi: string } | Record<string, never>;
+  source: 'computed' | 'manual';
+}
+
+export interface Horoscope {
+  date: string;
+  sign: string;
+  overall: number;
+  love: number;
+  career: number;
+  wealth: number;
+  health: number;
+  overallText: string | null;
+  loveText: string | null;
+  careerText: string | null;
+  wealthText: string | null;
+  healthText: string | null;
+  luckyColor: string | null;
+  luckyNumber: number | null;
+  source: 'computed' | 'manual';
+}
+
+export interface ZodiacSign {
+  sign: string;
+  nameZh: string;
+  nameEn: string;
+  dateFrom: string;
+  dateTo: string;
+  element: string;
+}
+
+export interface HolidaysMeta {
+  id: string;
+  nameZh: string;
+  nameEn: string | null;
+  description: string | null;
+  origin: string | null;
+  customs: string[];
+  taboos: string[];
+  food: string | null;
+  greeting: string | null;
+}
