@@ -41,12 +41,23 @@ export async function buildServer(dbPath: string) {
   return app;
 }
 
-const isMain = import.meta.url === `file://${process.argv[1]}`;
-if (isMain) {
+function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    const entryUrl = new URL(`file://${process.argv[1]}`).href;
+    const selfUrl = new URL(import.meta.url).href;
+    return entryUrl === selfUrl;
+  } catch {
+    return process.argv[1].endsWith('server.js');
+  }
+}
+
+if (isMainModule()) {
   const dbPath = process.env.DB_PATH ?? join(process.cwd(), 'data/holiday.db');
   const port = Number(process.env.PORT ?? 4000);
+  const host = process.env.HOST ?? '0.0.0.0';
   buildServer(dbPath).then((app) => {
-    app.listen({ port, host: '0.0.0.0' }).catch((err) => {
+    app.listen({ port, host }).catch((err) => {
       console.error(err);
       process.exit(1);
     });
