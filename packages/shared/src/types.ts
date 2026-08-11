@@ -112,3 +112,28 @@ export interface HolidaysMeta {
   food: string | null;
   greeting: string | null;
 }
+
+/**
+ * 十二星座的规范顺序与中文名。摩羯在最前，与 data-ingest 的生成顺序一致。
+ * 放在 shared 里是因为 data-ingest 和 web 都要用，而 data-ingest 不在 web 的依赖图里。
+ */
+export const ZODIAC_SIGNS = [
+  { sign: 'capricorn', nameZh: '摩羯' },
+  { sign: 'aquarius', nameZh: '水瓶' },
+  { sign: 'pisces', nameZh: '双鱼' },
+  { sign: 'aries', nameZh: '白羊' },
+  { sign: 'taurus', nameZh: '金牛' },
+  { sign: 'gemini', nameZh: '双子' },
+  { sign: 'cancer', nameZh: '巨蟹' },
+  { sign: 'leo', nameZh: '狮子' },
+  { sign: 'virgo', nameZh: '处女' },
+  { sign: 'libra', nameZh: '天秤' },
+  { sign: 'scorpio', nameZh: '天蝎' },
+  { sign: 'sagittarius', nameZh: '射手' },
+] as const satisfies ReadonlyArray<{ sign: string; nameZh: string }>;
+
+export const ZODIAC_SIGN_SLUGS: ReadonlyArray<string> = ZODIAC_SIGNS.map((z) => z.sign);
+
+export function isValidZodiacSign(slug: string): boolean {
+  return ZODIAC_SIGN_SLUGS.includes(slug);
+}

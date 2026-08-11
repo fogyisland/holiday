@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { generateHoroscope, ZODIAC_SIGNS } from '../src/sources/horoscopeGenerator.js';
+import { generateHoroscope } from '../src/sources/horoscopeGenerator.js';
+import { ZODIAC_SIGN_SLUGS } from '@holiday/shared';
 
 describe('generateHoroscope', () => {
   it('returns valid horoscope structure', () => {
@@ -24,12 +25,12 @@ describe('generateHoroscope', () => {
   });
 
   it('varies across signs for same date', () => {
-    const scores = ZODIAC_SIGNS.map((s) => generateHoroscope('2026-08-10', s).overall);
+    const scores = ZODIAC_SIGN_SLUGS.map((s) => generateHoroscope('2026-08-10', s).overall);
     const unique = new Set(scores);
     expect(unique.size).toBeGreaterThan(2);
   });
 
   it('exposes all 12 signs', () => {
-    expect(ZODIAC_SIGNS).toHaveLength(12);
+    expect(ZODIAC_SIGN_SLUGS).toHaveLength(12);
   });
 });

@@ -1,9 +1,7 @@
 import type { Horoscope } from '@holiday/shared';
+import { ZODIAC_SIGN_SLUGS } from '@holiday/shared';
 
-export const ZODIAC_SIGNS = [
-  'capricorn', 'aquarius', 'pisces', 'aries', 'taurus', 'gemini',
-  'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius',
-] as const;
+export const ZODIAC_SIGNS = ZODIAC_SIGN_SLUGS;
 
 const COLORS = ['红色', '橙色', '黄色', '绿色', '青色', '蓝色', '紫色', '粉色', '金色', '银色', '白色', '黑色'];
 
