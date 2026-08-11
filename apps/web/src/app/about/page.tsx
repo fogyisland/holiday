@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { todayInShanghai } from '@/lib/date';
 import {
   COPYRIGHT_LINE,
@@ -80,8 +81,16 @@ export default function AboutPage() {
       <section className="py-6">
         <h2 className="mb-3 text-2xl font-semibold">联系方式</h2>
         <p className="leading-relaxed text-gray-700">
-          反馈、纠错与合作建议，请通过 GitHub 仓库的 issue 区提交。
-          本站不公开电话或邮箱——具体仓库地址见部署方提供的访问入口。
+          反馈、纠错与合作建议，请通过{' '}
+          <Link
+            href="https://github.com/fogyisland/holiday/issues"
+            className="underline hover:text-holiday-legal"
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            GitHub issue 区
+          </Link>{' '}
+          提交。本站不公开电话或邮箱。
         </p>
       </section>
 
