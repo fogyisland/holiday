@@ -1,4 +1,4 @@
-import type { Day } from '@holiday/shared';
+import type { Almanac, Day } from '@holiday/shared';
 
 const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:4000';
 
@@ -25,4 +25,8 @@ export function fetchToday(): Promise<TodayResponse> {
 
 export function fetchDays(year: number): Promise<{ data: Day[]; meta: { source: string; generatedAt: string } }> {
   return apiFetch(`/api/v1/days?year=${year}`);
+}
+
+export function fetchAlmanac(date: string): Promise<{ data: Almanac[]; meta: { source: string; generatedAt: string } }> {
+  return apiFetch(`/api/v1/almanac?date=${date}`);
 }
