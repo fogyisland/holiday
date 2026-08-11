@@ -4,13 +4,11 @@ import type { Day } from '@holiday/shared';
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'] as const;
 
 /**
- * Compute the weekday (0=Sun..6=Sat) for a given YYYY-MM-DD date string.
- * Uses UTC-midnight construction to avoid timezone off-by-one errors
- * (a `+08:00` timestamp read with `getUTCDay()` returns the previous day's index).
+ * Weekday (0=Sun..6=Sat) for a date. Built from UTC midnight because reading
+ * a `+08:00` timestamp with `getUTCDay()` returns the previous day's index.
  */
-function weekdayOf(yyyyMmDd: string): number {
-  const [y, m, d] = yyyyMmDd.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+function weekdayOf(year: number, month: number, day: number): number {
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
 /** Number of days in a given (year, month). month is 1-based. */
@@ -27,8 +25,7 @@ export function MonthGrid({ year, month, days }: { year: number; month: number; 
   const byDate = new Map<string, Day>();
   for (const d of days) byDate.set(d.date, d);
 
-  const firstDate = `${year}-${String(month).padStart(2, '0')}-01`;
-  const firstWeekday = weekdayOf(firstDate);
+  const firstWeekday = weekdayOf(year, month, 1);
   const lastDay = daysInMonth(year, month);
   const monthName = `${year} 年 ${month} 月`;
 
@@ -46,7 +43,7 @@ export function MonthGrid({ year, month, days }: { year: number; month: number; 
           const day = i + 1;
           const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
           const d = byDate.get(date);
-          return d ? <DayCell key={date} day={d} /> : <div key={date} />;
+          return d ? <DayCell key={date} day={d} /> : <div key={date} className="aspect-square border border-gray-100" />;
         })}
       </div>
     </div>

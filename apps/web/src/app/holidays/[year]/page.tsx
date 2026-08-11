@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { YearCalendar } from '@/components/calendar/YearCalendar';
 import { fetchDays } from '@/lib/api';
-import { STATIC_YEARS } from '@/lib/years';
+import { STATIC_YEARS, isSupportedYear } from '@/lib/years';
 
 export const revalidate = 86400;
 
@@ -12,18 +12,13 @@ export function generateStaticParams(): Array<{ year: string }> {
 export default async function YearPage({ params }: { params: Promise<{ year: string }> }) {
   const { year } = await params;
   const yearNum = Number(year);
-  if (!/^\d{4}$/.test(year) || !Number.isFinite(yearNum) || !STATIC_YEARS.includes(yearNum)) {
+  if (!/^\d{4}$/.test(year) || !isSupportedYear(yearNum)) {
     notFound();
   }
 
-  const res = await fetchDays(yearNum).catch(() => null);
-  if (!res) {
-    return (
-      <div className="mx-auto max-w-6xl p-4">
-        <h1 className="mb-6 text-3xl font-bold">{year} 年日历</h1>
-        <p>暂无数据</p>
-      </div>
-    );
+  const res = await fetchDays(yearNum);
+  if (res.data.length === 0) {
+    notFound();
   }
 
   return (
