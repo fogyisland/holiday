@@ -89,6 +89,9 @@ export function createQueries(db: Database.Database) {
   };
 
   return {
+    close(): void {
+      db.close();
+    },
     upsertDay(day: Day): void {
       stmts.upsertDay.run({
         ...day,

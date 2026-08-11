@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@holiday/shared": "workspace:*",
+    "@holiday/db": "workspace:*",
     "lunar-javascript": "1.6.12",
     "cheerio": "1.0.0"
   },

@@ -19,4 +19,23 @@ export function openDatabase(path: string): DB {
   return createQueries(db);
 }
 
+/**
+ * Open a database and return both the typed query object AND the raw
+ * better-sqlite3 handle. Use this when the caller needs access to
+ * `handle.transaction(...)` (which lives on the raw Database, not the
+ * queries object). The caller owns the handle and is responsible for
+ * calling `handle.close()`.
+ */
+export function openDatabaseWithHandle(path: string): { queries: DB; handle: RawDB } {
+  mkdirSync(dirname(path), { recursive: true });
+  const handle = new Database(path);
+  handle.pragma('journal_mode = WAL');
+  handle.pragma('synchronous = NORMAL');
+  handle.pragma('cache_size = 20000');
+  runMigrations(handle);
+  seedZodiacSigns(handle);
+  const queries = createQueries(handle);
+  return { queries, handle };
+}
+
 export * from './queries.js';
