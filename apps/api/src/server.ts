@@ -8,6 +8,8 @@ import healthRoutes from './routes/health.js';
 import daysRoutes from './routes/days.js';
 import almanacRoutes from './routes/almanac.js';
 import horoscopeRoutes from './routes/horoscope.js';
+import holidaysRoutes from './routes/holidays.js';
+import payRoutes from './routes/pay.js';
 
 export async function buildServer(dbPath: string) {
   const app = Fastify({
@@ -33,6 +35,8 @@ export async function buildServer(dbPath: string) {
   await app.register(daysRoutes, { dbPath });
   await app.register(almanacRoutes, { dbPath });
   await app.register(horoscopeRoutes, { dbPath });
+  await app.register(holidaysRoutes, { dbPath });
+  await app.register(payRoutes, { dbPath });
 
   return app;
 }

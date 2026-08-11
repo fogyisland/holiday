@@ -86,6 +86,19 @@ export function createQueries(db: Database.Database) {
     getHoroscope: db.prepare<[string, string]>(`SELECT * FROM horoscope WHERE date = ? AND sign = ?`),
     getAllZodiacSigns: db.prepare(`SELECT * FROM zodiac_signs ORDER BY rowid`),
     getHolidaysMeta: db.prepare<[string]>(`SELECT * FROM holidays_meta WHERE id = ?`),
+    upsertHolidaysMeta: db.prepare(`
+      INSERT INTO holidays_meta (id, name_zh, name_en, description, origin, customs, taboos, food, greeting)
+      VALUES (@id, @nameZh, @nameEn, @description, @origin, @customs, @taboos, @food, @greeting)
+      ON CONFLICT(id) DO UPDATE SET
+        name_zh = excluded.name_zh,
+        name_en = excluded.name_en,
+        description = excluded.description,
+        origin = excluded.origin,
+        customs = excluded.customs,
+        taboos = excluded.taboos,
+        food = excluded.food,
+        greeting = excluded.greeting
+    `),
   };
 
   return {
@@ -143,6 +156,13 @@ export function createQueries(db: Database.Database) {
     getHolidaysMeta(id: string): HolidaysMeta | null {
       const row = stmts.getHolidaysMeta.get(id) as HolidaysMetaRow | undefined;
       return row ? rowToHolidaysMeta(row) : null;
+    },
+    upsertHolidaysMeta(meta: HolidaysMeta): void {
+      stmts.upsertHolidaysMeta.run({
+        ...meta,
+        customs: JSON.stringify(meta.customs),
+        taboos: JSON.stringify(meta.taboos),
+      });
     },
   };
 }
