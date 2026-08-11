@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AlmanacPanel } from '@/components/almanac/AlmanacPanel';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -34,6 +35,26 @@ export function generateStaticParams(): Array<{ date: string }> {
     out.push({ date: addDays(today, offset) });
   }
   return out;
+}
+
+/**
+ * 标题依赖 `[date]` 参数，只能走 `generateMetadata`。
+ * 非法日期不在这里拦——页面组件会 `notFound()`，
+ * 但标题仍要避免把任意用户输入原样回显，所以先过一遍 `isValidIsoDate`。
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ date: string }>;
+}): Promise<Metadata> {
+  const { date } = await params;
+  if (!isValidIsoDate(date)) {
+    return { title: '黄历' };
+  }
+  return {
+    title: `${date} 黄历`,
+    description: `${date} 的黄历宜忌、冲煞、五行与吉神方位，内容仅供文化参考。`,
+  };
 }
 
 export default async function AlmanacDatePage({

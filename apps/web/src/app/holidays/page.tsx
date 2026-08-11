@@ -4,8 +4,12 @@ import { STATIC_YEARS } from '@/lib/years';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
 
+/**
+ * 这一页的标题恰好就是站名，套 layout 的 template 会渲染成「节假日 · 节假日」。
+ * 用 `absolute` 输出单个「节假日」——站名照样在标题里，只是不重复两遍。
+ */
 export const metadata: Metadata = {
-  title: '节假日',
+  title: { absolute: '节假日' },
   description: '中国法定节假日年历索引，按年份查看放假安排与调休。',
 };
 

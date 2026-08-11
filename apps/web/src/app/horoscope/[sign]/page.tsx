@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { HoroscopeCard } from '@/components/horoscope/HoroscopeCard';
 import { ZodiacPicker } from '@/components/horoscope/ZodiacPicker';
@@ -6,23 +7,47 @@ import { todayInShanghai } from '@/lib/date';
 import { isValidZodiacSign, ZODIAC_SIGNS } from '@/lib/zodiac';
 
 /**
- * 占位缓存：1 小时。陈旧性讨论见下方注释。
- *
- * 关于 `revalidate = 3600` 与 `generateStaticParams` 的"陈旧性"：
+ * 关于 `revalidate` 与 `generateStaticParams` 的"陈旧性"：
  *
  * 每个 [sign] 静态生成一遍，页面里"今日"取的是 `todayInShanghai()`——注意这是
  * **请求时** 调用的，而不是构建时。它在 ISR 缓存里每次刷新都会重新计算。
- * 也就是说：构建期一次性产生 12 个 HTML 壳，之后一小时内的下一次访问就会触发
- * 后台重新渲染，"今日"自然往后滚。revalidate=3600 与"按日刷"的语义吻合。
+ * 也就是说：构建期一次性产生 12 个 HTML 壳，之后过了 revalidate 窗口的下一次访问
+ * 就会触发后台重新渲染，"今日"自然往后滚。
+ *
+ * 这个值从 3600 降到 `REVALIDATE.VOLATILE`（300）：原来的一小时窗口意味着
+ * 北京时间跨日之后，最长有一小时会把**昨天**的运势顶着"今日"两个字发出去。
+ * 那不是陈旧，那是错的。300 秒把窗口压到 5 分钟。
+ *
+ * 与 `lib/api.ts` 保持同一个常量，是因为 Next.js 会取整条路由里最小的 revalidate；
+ * 页面这里若还写 3600，实际生效的仍是 fetch 的 300，那个 3600 就成了误导性的注释。
  *
  * 这点和 `/almanac/[date]` 不一样——那边 `generateStaticParams` 写了 ±7 天的窗口，
- * 是为了压住冷启动成本；星座天然只有 12 个 sign，窗口只在 revalidate 上做时间维度的
- * 轮转就够了。
+ * 且内容由 URL 里的确定日期决定，不存在跨日翻页问题，所以留在 STABLE 档。
  */
-export const revalidate = 3600;
+export const revalidate = 300;
 
 export function generateStaticParams(): Array<{ sign: string }> {
   return ZODIAC_SIGNS.map((z) => ({ sign: z.sign }));
+}
+
+/**
+ * 标题里的中文星座名从 `ZODIAC_SIGNS` 查表，而不是等 API 回包里的 `nameZh`——
+ * metadata 不该为了一个标题再打一次网络请求，而且 API 挂掉时标题也不该跟着塌成兜底值。
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ sign: string }>;
+}): Promise<Metadata> {
+  const { sign } = await params;
+  const zodiac = ZODIAC_SIGNS.find((z) => z.sign === sign);
+  if (!zodiac) {
+    return { title: '星座' };
+  }
+  return {
+    title: `${zodiac.nameZh}座 · 今日运势`,
+    description: `${zodiac.nameZh}座今日运势：综合、爱情、事业、财运与健康评分，内容仅供文化参考。`,
+  };
 }
 
 export default async function SignPage({

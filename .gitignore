@@ -14,3 +14,7 @@ data/snapshots/
 coverage/
 .vitest-cache/
 .playwright/
+# tsc --incremental 的产物（apps/web/tsconfig.json 开了 incremental 以免 next 反复改写它）
+*.tsbuildinfo
+# next 自动生成，随 next 版本变化，不该进版本库
+next-env.d.ts

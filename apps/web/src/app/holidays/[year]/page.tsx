@@ -1,9 +1,27 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { YearCalendar } from '@/components/calendar/YearCalendar';
 import { fetchDays } from '@/lib/api';
 import { STATIC_YEARS, isSupportedYear } from '@/lib/years';
 
 export const revalidate = 86400;
+
+/**
+ * 标题依赖 `[year]` 参数，只能走 `generateMetadata`，静态 `metadata` 拿不到 params。
+ * 这里不重复校验年份合法性——非法年份在页面组件里 `notFound()`，
+ * 404 的 metadata 由 Next.js 接管。
+ */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ year: string }>;
+}): Promise<Metadata> {
+  const { year } = await params;
+  return {
+    title: `${year} 年节假日`,
+    description: `${year} 年中国法定节假日放假安排与调休日历。`,
+  };
+}
 
 export function generateStaticParams(): Array<{ year: string }> {
   return STATIC_YEARS.map((y) => ({ year: String(y) }));
