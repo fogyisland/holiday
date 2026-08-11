@@ -5,6 +5,7 @@ import etag from '@fastify/etag';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import healthRoutes from './routes/health.js';
+import daysRoutes from './routes/days.js';
 
 export async function buildServer(dbPath: string) {
   const app = Fastify({
@@ -27,10 +28,7 @@ export async function buildServer(dbPath: string) {
   });
 
   await app.register(healthRoutes);
-
-  // Touch dbPath so the parameter is exercised even if no routes use it yet.
-  // Future tasks will wire it into repositories.
-  void dbPath;
+  await app.register(daysRoutes, { dbPath });
 
   return app;
 }
