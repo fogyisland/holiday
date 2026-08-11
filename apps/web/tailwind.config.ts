@@ -14,6 +14,8 @@ export default {
           rest: '#f59e0b',
           work: '#f3f4f6',
           makeup: '#9ca3af',
+          yi: '#16a34a',
+          ji: '#dc2626',
         },
       },
     },

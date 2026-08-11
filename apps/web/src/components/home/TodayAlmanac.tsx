@@ -12,11 +12,11 @@ export function TodayAlmanac({ almanac }: { almanac: Almanac | null }) {
       {lunarLine && <p className="text-sm text-gray-500">{lunarLine}</p>}
       <div className="mt-4 grid grid-cols-2 gap-4">
         <div>
-          <p className="text-xs text-green-600">宜</p>
+          <p className="text-xs text-holiday-yi">宜</p>
           <p className="mt-1 text-sm">{almanac.yi.join(' · ')}</p>
         </div>
         <div>
-          <p className="text-xs text-red-600">忌</p>
+          <p className="text-xs text-holiday-ji">忌</p>
           <p className="mt-1 text-sm">{almanac.ji.join(' · ')}</p>
         </div>
       </div>

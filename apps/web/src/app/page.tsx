@@ -10,7 +10,7 @@ export default async function HomePage() {
   }
 
   const today = todayRes.data;
-  const year = Number(today.date.slice(0, 4));
+  const year = today.year;
 
   const [almanacRes, daysRes] = await Promise.all([
     fetchAlmanac(today.date).catch(() => null),
