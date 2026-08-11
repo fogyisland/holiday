@@ -1,4 +1,4 @@
-import type { Almanac, Day } from '@holiday/shared';
+import type { Almanac, Day, PayInput, PayResult } from '@holiday/shared';
 
 const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:4000';
 
@@ -70,4 +70,35 @@ export function fetchHoroscope(date: string, sign?: string): Promise<HoroscopeRe
   const qs = new URLSearchParams({ date });
   if (sign) qs.set('sign', sign);
   return apiFetch<HoroscopeResponse>(`/api/v1/horoscope?${qs.toString()}`);
+}
+
+export interface PayResponse {
+  data: PayResult;
+  meta: { source: 'computed'; generatedAt: string };
+}
+
+/**
+ * 薪酬计算。与 fetchToday/fetchAlmanac/fetchHoroscope 不同：POST + no-store，
+ * 用直接 fetch 走；不复用 apiFetch（POST 与 GET 缓存语义不同）。
+ * 失败时抛出带 message 的 Error——错误结构 `{ error: { message } }` 由 API 给出，
+ * 其他情况 fallback 到 "计算失败，请稍后重试"。
+ */
+export async function fetchPay(input: PayInput): Promise<PayResponse> {
+  const res = await fetch(`${API_BASE}/api/v1/pay/calculate`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    let msg = '计算失败，请稍后重试';
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (body.error?.message) msg = body.error.message;
+    } catch {
+      // body 不是 JSON 时保持 fallback
+    }
+    throw new Error(msg);
+  }
+  return res.json() as Promise<PayResponse>;
 }
