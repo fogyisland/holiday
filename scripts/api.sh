@@ -4,7 +4,6 @@
 set -euo pipefail
 
 PORT="${PORT:-4000}"
-DB_PATH="${DB_PATH:-$(cd "$(dirname "$0")/.." && pwd)/data/holiday.db}"
 LOG_LEVEL="${LOG_LEVEL:-info}"
 HOST="${HOST:-0.0.0.0}"
 
@@ -12,15 +11,18 @@ HOST="${HOST:-0.0.0.0}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
 
+DB_PATH="${DB_PATH:-${REPO_ROOT}/data/holiday.db}"
 mkdir -p "$(dirname "$DB_PATH")"
 
-# Build on-demand if dist/ is missing (e.g., fresh clone, CI checkout).
-if [[ ! -d apps/api/dist ]]; then
-  echo "[api] dist/ missing — building @holiday/api ..."
+# Build on-demand if any required dist/ is missing (e.g., fresh clone, CI checkout).
+if [[ ! -d apps/api/dist || ! -d packages/shared/dist || ! -d packages/db/dist ]]; then
+  echo "[api] dist/ missing — building workspace packages ..."
   if ! command -v pnpm >/dev/null 2>&1; then
     export PATH="$PATH:$(npm config get prefix)/bin"
   fi
-  pnpm install --frozen-lockfile || pnpm install
+  # frozen-lockfile is non-negotiable: if it's out of date, surface the failure loudly
+  # rather than silently drifting the resolved set away from what's committed.
+  pnpm install --frozen-lockfile
   pnpm --filter @holiday/shared build
   pnpm --filter @holiday/db build
   pnpm --filter @holiday/api build

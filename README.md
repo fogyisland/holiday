@@ -15,6 +15,10 @@ pnpm -r test
 
 ## 部署
 
+### 运行 API
+
 ```bash
-docker compose -f infra/docker/docker-compose.yml up -d
+./scripts/api.sh        # 本地 / systemd / 直接调用（无需 Docker）
 ```
+
+环境变量：`PORT` (default 4000), `DB_PATH` (default `data/holiday.db`), `LOG_LEVEL` (default info), `HOST` (default 0.0.0.0)。
