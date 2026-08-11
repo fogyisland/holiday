@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 type Variant = 'primary' | 'secondary' | 'ghost';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-red-600 text-white hover:bg-red-700',
+  primary: 'bg-holiday-legal text-white hover:brightness-90',
   secondary: 'bg-gray-100 text-gray-900 hover:bg-gray-200',
   ghost: 'bg-transparent text-gray-900 hover:bg-gray-100',
 };

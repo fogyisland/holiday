@@ -20,7 +20,7 @@ export function Tabs({ tabs, defaultId }: { tabs: Tab[]; defaultId?: string }) {
             onClick={() => setActive(tab.id)}
             className={cn(
               'px-4 py-2 text-sm',
-              active === tab.id ? 'border-b-2 border-red-500 font-medium' : 'text-gray-500',
+              active === tab.id ? 'border-b-2 border-holiday-legal font-medium' : 'text-gray-500',
             )}
           >
             {tab.label}

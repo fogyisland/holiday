@@ -47,7 +47,7 @@ describe('Button', () => {
     const { container } = render(<Button>click me</Button>);
     const btn = container.firstChild as HTMLButtonElement;
     expect(btn.textContent).toBe('click me');
-    expect(btn.className).toContain('bg-red-600');
+    expect(btn.className).toContain('bg-holiday-legal');
     expect(btn.className).toContain('text-white');
   });
 
