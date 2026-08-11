@@ -58,9 +58,51 @@ export async function ingestYear(year: number, dbPath: string): Promise<IngestRe
 }
 
 /**
- * Stub for Task 9: merge official notice overrides into computed days.
- * Currently returns the computed days unchanged.
+ * Merge official notice overrides into a computed days list.
+ *
+ * For each parsed holiday range, marks the in-range days as `legal` with the
+ * given holiday name, multiplier=3, and source='official'. For each parsed
+ * makeup-work date, marks the day as `work`, isMakeupWork=true,
+ * multiplier=1, and source='official'. Days outside any override window
+ * retain their original (computed) values.
+ *
+ * Exported for direct testing; `ingestYear` is the normal caller.
  */
-function applyOfficialOverrides(days: DayType[], _notice: ParsedNotice): DayType[] {
-  return days;
+export function applyOfficialOverrides(days: DayType[], notice: ParsedNotice): DayType[] {
+  const map = new Map(days.map((d) => [d.date, d] as const));
+  const overrideSource: 'official' = 'official';
+
+  for (const h of notice.holidays) {
+    const dates = dateRange(h.start, h.end);
+    for (const date of dates) {
+      const existing = map.get(date);
+      if (existing) {
+        map.set(date, {
+          ...existing,
+          dayType: 'legal',
+          holidayName: h.name,
+          isLegalHoliday: true,
+          payMultiplier: 3,
+          source: overrideSource,
+          notes: '国务院公告',
+        });
+      }
+    }
+  }
+
+  for (const date of notice.makeupWork) {
+    const existing = map.get(date);
+    if (existing) {
+      map.set(date, {
+        ...existing,
+        dayType: 'work',
+        isMakeupWork: true,
+        payMultiplier: 1,
+        source: overrideSource,
+        notes: '调休补班',
+      });
+    }
+  }
+
+  return Array.from(map.values());
 }
