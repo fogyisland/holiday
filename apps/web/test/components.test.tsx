@@ -27,18 +27,18 @@ describe('Badge', () => {
     expect(span.className).toContain('bg-blue-100');
   });
 
-  it('renders legal variant with red tones', () => {
+  it('renders legal variant with the holiday palette', () => {
     const { container } = render(<Badge variant="legal">法定</Badge>);
     const span = container.firstChild as HTMLElement;
     expect(span.textContent).toBe('法定');
-    expect(span.className).toContain('bg-red-100');
-    expect(span.className).toContain('text-red-700');
+    expect(span.className).toContain('bg-holiday-legal/10');
+    expect(span.className).toContain('text-holiday-legal');
   });
 
   it('renders rest variant', () => {
     const { container } = render(<Badge variant="rest">休</Badge>);
     const span = container.firstChild as HTMLElement;
-    expect(span.className).toContain('bg-amber-100');
+    expect(span.className).toContain('bg-holiday-rest/15');
   });
 });
 

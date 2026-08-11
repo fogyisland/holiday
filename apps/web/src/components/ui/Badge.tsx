@@ -3,10 +3,10 @@ import { cn } from '@/lib/utils';
 type Variant = 'legal' | 'rest' | 'work' | 'makeup' | 'default';
 
 const VARIANTS: Record<Variant, string> = {
-  legal: 'bg-red-100 text-red-700',
-  rest: 'bg-amber-100 text-amber-700',
-  work: 'bg-gray-100 text-gray-700',
-  makeup: 'bg-gray-300 text-gray-800',
+  legal: 'bg-holiday-legal/10 text-holiday-legal',
+  rest: 'bg-holiday-rest/15 text-holiday-rest',
+  work: 'bg-holiday-work text-gray-700',
+  makeup: 'bg-holiday-makeup/30 text-gray-800',
   default: 'bg-blue-100 text-blue-700',
 };
 
