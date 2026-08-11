@@ -1,5 +1,6 @@
 import { Card } from '@/components/ui/Card';
 import type { Day } from '@holiday/shared';
+import { todayInShanghai } from '@/lib/date';
 
 interface HolidayWindow {
   name: string;
@@ -43,7 +44,7 @@ function isOneDayAfter(prev: string, curr: string): boolean {
 }
 
 export function UpcomingHolidays({ days }: { days: Day[] }) {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+  const today = todayInShanghai();
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   const groups = groupContiguous(sorted).filter((h) => h.end >= today).slice(0, 5);
 

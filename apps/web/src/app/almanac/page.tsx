@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { todayInShanghai } from '@/lib/date';
 
 /**
  * 重定向到今日黄历。必须强制动态渲染——若是静态缓存，构建后每一天都会落在
@@ -7,6 +8,6 @@ import { redirect } from 'next/navigation';
 export const dynamic = 'force-dynamic';
 
 export default function AlmanacIndexPage() {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+  const today = todayInShanghai();
   redirect(`/almanac/${today}`);
 }

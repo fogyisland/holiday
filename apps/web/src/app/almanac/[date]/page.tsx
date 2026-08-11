@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { AlmanacPanel } from '@/components/almanac/AlmanacPanel';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { fetchAlmanac } from '@/lib/api';
+import { todayInShanghai, addDays } from '@/lib/date';
 
 /** ISO 日历日：YYYY-MM-DD。先做正则形状检查再用 Date 校验真实日历日。 */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,13 +28,10 @@ function isValidIsoDate(s: string): boolean {
 export const revalidate = 86400;
 
 export function generateStaticParams(): Array<{ date: string }> {
+  const today = todayInShanghai();
   const out: Array<{ date: string }> = [];
-  const center = new Date();
-  // ±7 天围绕今天
   for (let offset = -7; offset <= 7; offset++) {
-    const d = new Date(center);
-    d.setUTCDate(d.getUTCDate() + offset);
-    out.push({ date: d.toISOString().slice(0, 10) });
+    out.push({ date: addDays(today, offset) });
   }
   return out;
 }
