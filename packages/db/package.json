@@ -18,7 +18,7 @@
     "lint": "echo \"no lint\""
   },
   "dependencies": {
-    "@holiday/shared": "workspace:*",
+    "@holiday/shared": "*",
     "better-sqlite3": "11.10.0"
   },
   "devDependencies": {

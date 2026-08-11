@@ -2,14 +2,15 @@
   "name": "holiday",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.0.0", "pnpm": ">=9.0.0" },
+  "engines": { "node": ">=22.0.0" },
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "build": "pnpm -r build",
-    "test": "pnpm -r test",
-    "test:watch": "pnpm -r test --watch",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
-    "dev": "pnpm -r --parallel dev"
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "test:watch": "npm run test:watch --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "npm run dev --workspaces --parallel"
   },
   "devDependencies": {
     "typescript": "5.5.4",
