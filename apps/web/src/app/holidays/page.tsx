@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function HolidaysIndex() {
   return (
-    <div className="mx-auto max-w-6xl p-4">
+    <div className="mx-auto max-w-6xl p-4 py-8">
       <h1 className="mb-6 text-3xl font-bold">节假日</h1>
       <div className="grid gap-4 md:grid-cols-3">
         {STATIC_YEARS.map((y) => (

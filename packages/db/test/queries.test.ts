@@ -2,7 +2,71 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase } from '../src/index.js';
+import { openDatabase, openDatabaseWithHandle } from '../src/index.js';
+
+/**
+ * 连接初始化与外键约束。
+ *
+ * SQLite 的外键默认关闭，没设 `PRAGMA foreign_keys = ON` 的话
+ * `ON DELETE CASCADE` 全是摆设——这里把行为钉死，防止将来改动把 pragma 丢掉。
+ */
+describe('connection hardening', () => {
+  function fresh(): { dir: string; path: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'holiday-pragma-'));
+    return { dir, path: join(dir, 'test.db') };
+  }
+
+  it('opens with foreign_keys ON and a non-zero busy_timeout', () => {
+    const { path } = fresh();
+    const { handle } = openDatabaseWithHandle(path);
+    expect(handle.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(handle.pragma('busy_timeout', { simple: true })).toBe(5000);
+    handle.close();
+  });
+
+  it('both entry points enforce the same pragmas', () => {
+    const { path } = fresh();
+    const first = openDatabaseWithHandle(path);
+    first.handle.close();
+    const second = openDatabaseWithHandle(path);
+    expect(second.handle.pragma('foreign_keys', { simple: true })).toBe(1);
+    second.handle.close();
+  });
+
+  it('deleting a user cascades to sessions and api_tokens', () => {
+    const { path } = fresh();
+    const { handle } = openDatabaseWithHandle(path);
+    handle
+      .prepare(
+        `INSERT INTO users (id, username, email, password_hash) VALUES (?, ?, ?, ?)`,
+      )
+      .run('u1', 'root', 'root@example.com', 'salt:hash');
+    handle
+      .prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
+      .run('tok', 'u1', '2999-01-01T00:00:00.000Z');
+    handle
+      .prepare(
+        `INSERT INTO api_tokens (id, token_hash, token_prefix, user_id, kind, name)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run('t1', 'hash', 'hld_xxx…', 'u1', 'api', 'test');
+    handle.prepare('DELETE FROM users WHERE id = ?').run('u1');
+    expect(handle.prepare('SELECT count(*) c FROM sessions').get() as { c: number }).toEqual({ c: 0 });
+    expect(handle.prepare('SELECT count(*) c FROM api_tokens').get() as { c: number }).toEqual({ c: 0 });
+    handle.close();
+  });
+
+  it('rejects orphan rows at insert time', () => {
+    const { path } = fresh();
+    const { handle } = openDatabaseWithHandle(path);
+    expect(() =>
+      handle
+        .prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
+        .run('orphan', 'no-such-user', '2999-01-01T00:00:00.000Z'),
+    ).toThrow(/FOREIGN KEY/);
+    handle.close();
+  });
+});
 
 describe('db queries', () => {
   let db: ReturnType<typeof openDatabase>;

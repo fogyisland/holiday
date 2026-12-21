@@ -1,14 +1,19 @@
-import { generateDaysForYear } from './sources/daysRulesEngine.js';
+﻿import { generateDaysForYear, applyOfficialOverrides } from './sources/daysRulesEngine.js';
 import { generateAlmanac } from './sources/almanacGenerator.js';
 import { generateHoroscope, ZODIAC_SIGNS } from './sources/horoscopeGenerator.js';
 import { validateDays } from './validators/daysValidator.js';
-import { persistDays, persistAlmanac, persistHoroscope } from './persist.js';
-import { fetchAndParseYear } from './sources/govCn.js';
+import { persistYear } from './persist.js';
+import { fetchAndParseYear, discoverNotice } from '@holiday/shared/govCn';
 import type { Day as DayType, Horoscope } from '@holiday/shared';
 import type { ParsedNotice } from './parsers/holidayNotice.js';
 import { dateRange } from '@holiday/shared';
-import { dirname } from 'node:path';
-import { mkdirSync } from 'node:fs';
+// 走子路径导入：`@holiday/shared` 的主入口**不**导出 `holidayRules`，
+// 因为它依赖 lunar-javascript，而 web 端从主入口取类型——
+// 让主入口带上农历库会把 400KB 打进前端 bundle。
+import { generateStatutoryHolidays } from '@holiday/shared/holiday-rules';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { existsSync, mkdirSync } from 'node:fs';
 
 export interface IngestResult {
   year: number;
@@ -16,17 +21,57 @@ export interface IngestResult {
   almanac: number;
   horoscope: number;
   source: 'official' | 'computed';
+  /** 官方公告的地址；`source` 为 computed 时为 null。 */
+  sourceUrl: string | null;
+  /**
+   * days 是否真的写入了。
+   *
+   * 为 false 说明本轮回退到推算值，但库里已有的 official/manual 数据
+   * 受保护而未被覆盖（年份数据仍是完整的）。
+   */
+  daysWritten?: boolean;
+  /** `daysWritten` 为 false 时的原因。 */
+  skippedReason?: string | null;
 }
 
-export async function ingestYear(year: number, dbPath: string): Promise<IngestResult> {
+/**
+ * 取某年官方公告的函数。
+ *
+ * 做成可注入的：测试用它塞一份固定公告，**不依赖网络**；
+ * 生产用默认实现，真去 gov.cn 抓。
+ */
+export type NoticeFetcher = (
+  year: number,
+) => Promise<{ notice: ParsedNotice; sourceUrl: string } | null>;
+
+export interface IngestOptions {
+  /** 覆盖公告获取方式。默认走 gov.cn 检索 + 抓取。 */
+  fetchNotice?: NoticeFetcher;
+  /**
+   * 允许推算值覆盖已有的 official/manual 数据。
+   *
+   * 默认 false：一次网络抽风不该把真公告降级成推算值。
+   * 确实要重建（例如修正历史规则）时显式传 true。
+   */
+  allowComputedOverwrite?: boolean;
+}
+
+export async function ingestYear(
+  year: number,
+  dbPath: string,
+  options: IngestOptions = {},
+): Promise<IngestResult> {
   console.log(`[ingest] year=${year} starting...`);
 
-  const fetched = await fetchAndParseYear(year);
+  const fetchNotice = options.fetchNotice ?? fetchAndParseYear;
+  const fetched = await fetchNotice(year);
   let days: DayType[] = generateDaysForYear(year);
+  let sourceUrl: string | null = null;
 
   if (fetched) {
-    days = applyOfficialOverrides(days, fetched);
-    console.log(`[ingest] applied official notices for ${year}`);
+    days = applyOfficialOverrides(days, fetched.notice, fetched.sourceUrl);
+    sourceUrl = fetched.sourceUrl;
+    console.log(`[ingest] applied official notices for ${year} (${sourceUrl})`);
   } else {
     console.log(`[ingest] no official notice for ${year}; using computed`);
   }
@@ -36,11 +81,9 @@ export async function ingestYear(year: number, dbPath: string): Promise<IngestRe
     throw new Error(`Validation failed: ${valid.errors.join('; ')}`);
   }
 
-  persistDays(dbPath, days);
-
+  // 先把全年的计算做完再写库：生成阶段报错不会留下半截数据。
   const dates = dateRange(`${year}-01-01`, `${year}-12-31`);
   const almanac = dates.map((d) => generateAlmanac(d));
-  persistAlmanac(dbPath, almanac);
 
   const horoscope: Horoscope[] = [];
   for (const d of dates) {
@@ -48,7 +91,19 @@ export async function ingestYear(year: number, dbPath: string): Promise<IngestRe
       horoscope.push(generateHoroscope(d, sign));
     }
   }
-  persistHoroscope(dbPath, horoscope);
+
+  // 三表一个事务：任一写入失败就整年回滚，而不是留下「有 days 没黄历」的半截数据。
+  const written = await persistYear(
+    dbPath,
+    { days, almanac, horoscope },
+    {
+      source: fetched ? 'official' : 'computed',
+      allowComputedOverwrite: options.allowComputedOverwrite,
+    },
+  );
+  if (written.skippedReason) {
+    console.log(`[ingest] ${year} skipped days rewrite: ${written.skippedReason}`);
+  }
 
   return {
     year,
@@ -56,58 +111,31 @@ export async function ingestYear(year: number, dbPath: string): Promise<IngestRe
     almanac: almanac.length,
     horoscope: horoscope.length,
     source: fetched ? 'official' : 'computed',
+    sourceUrl,
+    daysWritten: written.daysWritten,
+    skippedReason: written.skippedReason,
   };
 }
 
 /**
  * Merge official notice overrides into a computed days list.
  *
- * For each parsed holiday range, marks the in-range days as `legal` with the
- * given holiday name, multiplier=3, and source='official'. For each parsed
- * makeup-work date, marks the day as `work`, isMakeupWork=true,
- * multiplier=1, and source='official'. Days outside any override window
- * retain their original (computed) values.
+ * 公告给的是**放假安排**，不是法定节假日清单：
+ * - 放假区间内的**法定节假日当天** → `legal`，倍数 3，`isLegalHoliday = true`；
+ * - 放假区间内的**其余日子**（连休出来的休息日）→ `rest`，倍数 2，
+ *   `isObservedOff = true`，保留节日名以便日历上显示「国庆节」；
+ * - 公告点名的**补班日** → `work`，倍数 1，`isMakeupWork = true`。
+ *
+ * 法定节假日当天的判定来自 `generateStatutoryHolidays(year)`——
+ * 《全国年节及纪念日放假办法》按年份给出的法定假日清单（2024 年及以前 11 天，
+ * 2025 年起 13 天），与公告的放假天数无关。
+ * 混为一谈会让加班费多算：2026 年春节放 9 天，只有 3 天是法定节假日。
+ *
+ * 区间外的日子保留规则引擎的结果（普通周末/工作日）。
  *
  * Exported for direct testing; `ingestYear` is the normal caller.
  */
-export function applyOfficialOverrides(days: DayType[], notice: ParsedNotice): DayType[] {
-  const map = new Map(days.map((d) => [d.date, d] as const));
-  const overrideSource: 'official' = 'official';
-
-  for (const h of notice.holidays) {
-    const dates = dateRange(h.start, h.end);
-    for (const date of dates) {
-      const existing = map.get(date);
-      if (existing) {
-        map.set(date, {
-          ...existing,
-          dayType: 'legal',
-          holidayName: h.name,
-          isLegalHoliday: true,
-          payMultiplier: 3,
-          source: overrideSource,
-          notes: '国务院公告',
-        });
-      }
-    }
-  }
-
-  for (const date of notice.makeupWork) {
-    const existing = map.get(date);
-    if (existing) {
-      map.set(date, {
-        ...existing,
-        dayType: 'work',
-        isMakeupWork: true,
-        payMultiplier: 1,
-        source: overrideSource,
-        notes: '调休补班',
-      });
-    }
-  }
-
-  return Array.from(map.values());
-}
+export { applyOfficialOverrides };
 
 /**
  * Parse a sequence of CLI args into an array of years.
@@ -137,7 +165,7 @@ function parseYearsArgs(args: string[]): number[] {
  * Subcommands:
  *   --regenerate --years Y1 [Y2 ...]   ingest each year into DB_PATH
  *   --validate --year Y                run validateDays on a generated year
- *   --poll                             TODO: discover gov.cn slugs
+ *   --poll                             检索并采集当年及未来两年的 gov.cn 公告
  *
  * Exit codes:
  *   0  success / OK
@@ -181,7 +209,23 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   if (cmd === '--poll') {
-    console.log('[poll] TODO: discover gov.cn slugs and persist notices');
+    // 检索当年及未来两年的国务院公告，有公告的年份执行采集（无公告则跳过，不降级已有官方数据）。
+    const baseYear = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }).slice(0, 4));
+    const years = [baseYear, baseYear + 1, baseYear + 2];
+    mkdirSync(dirname(dbPath), { recursive: true });
+    let found = 0;
+    for (const year of years) {
+      const discovered = await discoverNotice(year);
+      if (!discovered) {
+        console.log(`[poll] ${year}: 未检索到节假日公告，跳过`);
+        continue;
+      }
+      found += 1;
+      console.log(`[poll] ${year}: 发现公告 ${discovered.title} -> ${discovered.url}`);
+      const result = await ingestYear(year, dbPath);
+      console.log(`[poll] ${year}: source=${result.source} daysWritten=${result.daysWritten ?? true}`);
+    }
+    console.log(`[poll] 完成，共发现 ${found} 份公告`);
     return 0;
   }
 
@@ -196,7 +240,7 @@ export async function main(argv: string[]): Promise<number> {
 function isMainModule(): boolean {
   if (!process.argv[1]) return false;
   try {
-    const entryUrl = new URL(`file://${process.argv[1]}`).href;
+    const entryUrl = pathToFileURL(process.argv[1]).href;
     const selfUrl = new URL(import.meta.url).href;
     return entryUrl === selfUrl;
   } catch {
@@ -205,6 +249,12 @@ function isMainModule(): boolean {
 }
 
 if (isMainModule()) {
+  try {
+    const envPath = join(process.cwd(), '.env');
+    if (existsSync(envPath)) process.loadEnvFile(envPath);
+  } catch {
+    // 忽略
+  }
   main(process.argv.slice(2))
     .then((code) => {
       process.exit(code);

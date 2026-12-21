@@ -30,15 +30,15 @@ export const DISCLAIMER_PARAGRAPHS: readonly string[] = [
 ];
 
 /**
- * 版权行。"© {year} 节假日 · All rights reserved"。
+ * 版权行。"© {year} 节假日 · MIT License"。
  *
- * 不假设许可证——仓库根目录尚无 `LICENSE` 文件，不能断言 MIT。
- * 等到真正选定许可证再调整本函数。
+ * 仓库根目录已有 `LICENSE` 文件（MIT），因此这里可以明确写出许可名称；
+ * 在选定许可之前曾用"不假设许可证"的做法保守处理。
  *
  * 年份由调用方传入（通常来自 `todayInShanghai()`），便于测试断言。
  */
 export function COPYRIGHT_LINE(year: number): string {
-  return `© ${year} 节假日 · All rights reserved`;
+  return `© ${year} 节假日 · MIT License`;
 }
 
 /** 数据来源一行话。Footer 与 /about 都引用。 */

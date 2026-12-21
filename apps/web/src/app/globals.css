@@ -22,5 +22,15 @@
   --season-gradient-to: #f3f4f6;
 }
 
-html { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-body { @apply bg-season-bg text-season-text; }
+html {
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+body {
+  @apply bg-season-bg text-season-text antialiased;
+}

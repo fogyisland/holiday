@@ -5,25 +5,34 @@ import { render } from '@testing-library/react';
 import { Header } from '../src/components/layout/Header';
 import { Footer } from '../src/components/layout/Footer';
 import { todayInShanghai } from '../src/lib/date';
+import { NAV_PRIMARY, NAV_SECONDARY } from '../src/lib/commerce';
 
+/**
+ * 导航项不再写死在这个测试里，而是从 `lib/commerce.ts` 取——
+ * 导航是**内容**，它的真相源在文案层，测试照抄一份必然会漂移。
+ * 这里断言的是「导航项确实渲染出来了」，而不是「导航项恰好是这几个」。
+ */
 const EXPECTED_NAV = [
-  { href: '/holidays', label: '节假日' },
-  { href: '/almanac', label: '黄历' },
-  { href: '/horoscope', label: '星座' },
-  { href: '/calculator', label: '薪酬计算' },
-  { href: '/about', label: '关于' },
-] as const;
+  ...NAV_PRIMARY.map((item) => ({ href: item.href, label: item.label })),
+  ...NAV_SECONDARY.map((item) => ({ href: item.href, label: item.label })),
+];
 
 describe('Header', () => {
-  it('renders 5 nav links with correct hrefs', () => {
+  it('renders every nav link with the correct href and label', () => {
     const { container } = render(<Header />);
-    const links = container.querySelectorAll('a');
-    expect(links).toHaveLength(EXPECTED_NAV.length + 1); // 5 nav + 1 logo
     for (const expected of EXPECTED_NAV) {
       const link = container.querySelector(`a[href="${expected.href}"]`);
       expect(link).not.toBeNull();
       expect(link?.textContent).toBe(expected.label);
     }
+  });
+
+  it('renders login and register links when logged out and hides admin/api-key', () => {
+    const { container } = render(<Header />);
+    expect(container.querySelector('a[href="/login"]')?.textContent).toBe('登录');
+    expect(container.querySelector('a[href="/register"]')?.textContent).toBe('注册');
+    expect(container.querySelector('a[href="/admin"]')).toBeNull();
+    expect(container.querySelector('a[href="/contact"]')).toBeNull();
   });
 
   it('renders the logo linking to home', () => {
@@ -52,14 +61,16 @@ describe('Footer', () => {
     const { container } = render(<Footer />);
     const year = Number(todayInShanghai().slice(0, 4));
     const text = container.textContent ?? '';
-    expect(text).toContain(`© ${year} 节假日 · All rights reserved`);
+    expect(text).toContain(`© ${year} 节假日 · MIT License`);
     expect(text).toContain('数据来源：国务院公告 + lunar-javascript + 自研规则引擎');
   });
 
-  it('does not assert a license that the repo has not chosen', () => {
+  it('asserts the license the repo has actually chosen', () => {
+    // 仓库根目录有 LICENSE（MIT），因此版权行可以明确写出许可名称。
+    // 在选定许可之前，这里断言的是「不出现任何许可名」。
     const { container } = render(<Footer />);
     const text = container.textContent ?? '';
-    expect(text).not.toContain('MIT License');
+    expect(text).toContain('MIT License');
   });
 
   it('shares the disclaimer with /about via DISCLAIMER_PARAGRAPHS', () => {

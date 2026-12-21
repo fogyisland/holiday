@@ -2,10 +2,19 @@
   "name": "holiday",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.0.0" },
-  "workspaces": ["apps/*", "packages/*"],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "config": {
+    "port": 3856
+  },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspace @holiday/shared --workspace @holiday/db && npm run build --workspaces --if-present",
+    "pretest": "npm run build --workspace @holiday/shared --workspace @holiday/db --workspace @holiday/data-ingest",
     "test": "npm test --workspaces --if-present",
     "test:watch": "npm run test:watch --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
@@ -13,8 +22,8 @@
     "dev": "npm run dev --workspaces --parallel"
   },
   "devDependencies": {
+    "@types/node": "22.5.0",
     "typescript": "5.5.4",
-    "vitest": "2.0.5",
-    "@types/node": "22.5.0"
+    "vitest": "2.0.5"
   }
 }

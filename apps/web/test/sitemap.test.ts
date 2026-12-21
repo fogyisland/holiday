@@ -3,6 +3,7 @@ import { ZODIAC_SIGN_SLUGS } from '@holiday/shared';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
 import { STATIC_YEARS } from '../src/lib/years';
+import { calendarSitemapYears } from '../src/lib/calendar';
 
 const entries = sitemap();
 const urls = entries.map((e) => e.url);
@@ -21,9 +22,42 @@ describe('sitemap', () => {
 
   it('includes every top-level content route', () => {
     const p = paths();
-    for (const route of ['/', '/holidays', '/almanac', '/horoscope', '/calculator', '/about']) {
+    for (const route of [
+      '/',
+      '/holidays',
+      '/almanac',
+      '/horoscope',
+      '/calculator',
+      '/pension',
+      '/schedule',
+      '/subjects',
+      '/timetable',
+      '/scraping',
+      '/about',
+      '/calendar',
+      '/open-source',
+      '/api-docs',
+      '/solutions',
+      '/contact',
+      '/legal/terms',
+      '/legal/privacy',
+    ]) {
       expect(p).toContain(route);
     }
+  });
+
+  it('includes the curated calendar years', () => {
+    const p = paths();
+    for (const year of calendarSitemapYears()) {
+      expect(p).toContain(`/calendar/${year}`);
+    }
+  });
+
+  it('does NOT flood the sitemap with all 201 calendar years', () => {
+    // 万年历支持 1900–2100，全收会变成 200 条高度重复的条目。
+    const calendarYears = paths().filter((u) => /^\/calendar\/\d{4}$/.test(u));
+    expect(calendarYears.length).toBe(calendarSitemapYears().length);
+    expect(calendarYears.length).toBeLessThan(10);
   });
 
   it('includes one entry per STATIC_YEARS year', () => {
@@ -89,8 +123,11 @@ describe('sitemap', () => {
   });
 
   it('covers exactly the expected route count', () => {
-    // 6 个固定路由 + STATIC_YEARS + 12 星座。数量写死，新增路由必须回来改这个断言。
-    expect(entries).toHaveLength(6 + STATIC_YEARS.length + ZODIAC_SIGN_SLUGS.length);
+    // 18 个固定路由 + STATIC_YEARS + 精选万年历年份 + 12 星座。
+    // 数量写死，新增路由必须回来改这个断言。
+    expect(entries).toHaveLength(
+      18 + STATIC_YEARS.length + calendarSitemapYears().length + ZODIAC_SIGN_SLUGS.length,
+    );
   });
 });
 

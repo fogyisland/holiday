@@ -1,13 +1,15 @@
 import type { FastifyInstance } from 'fastify';
+import type { DataStore } from '@holiday/db';
 import { horoscopeQuerySchema } from '../schemas/horoscope.js';
-import { computeEtag } from '../lib/etag.js';
-import { getDb } from '../lib/db.js';
+import { computeEtag, isEtagMatch } from '../lib/etag.js';
+import { isSupportedLunarYear } from '@holiday/shared/lunar';
+import { generateHoroscope } from '@holiday/shared/horoscope';
 
 export default async function horoscopeRoutes(
   app: FastifyInstance,
-  opts: { dbPath: string }
+  opts: { db: DataStore },
 ): Promise<void> {
-  const db = getDb(opts.dbPath);
+  const { db } = opts;
 
   app.get('/api/v1/horoscope', async (req, reply) => {
     const parsed = horoscopeQuerySchema.safeParse(req.query);
@@ -22,16 +24,26 @@ export default async function horoscopeRoutes(
     }
     const params = parsed.data;
     const date =
-      params.date ??
-      new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+      params.date ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
 
-    const allSigns = db.getAllZodiacSigns();
+    const allSigns = await db.getAllZodiacSigns();
     const signs = params.sign ? [params.sign] : allSigns.map((s) => s.sign);
+    if (!isSupportedLunarYear(Number(date.slice(0, 4)))) {
+      return reply.status(400).send({
+        error: {
+          code: 'INVALID_YEAR',
+          message: `日期年份需在 1900–2100 之间`,
+          requestId: req.id,
+        },
+      });
+    }
+    const bySign = new Map((await db.getHoroscopesByDate(date)).map((h) => [h.sign, h] as const));
     const data = signs
       .map((sign) => {
-        const h = db.getHoroscope(date, sign);
         const meta = allSigns.find((s) => s.sign === sign);
-        if (!h || !meta) return null;
+        if (!meta) return null;
+        // 未采集的日期按需现算（与采集器同一个生成器），避免整页 404。
+        const h = bySign.get(sign) ?? generateHoroscope(date, sign);
         return {
           date: h.date,
           sign: h.sign,
@@ -64,14 +76,11 @@ export default async function horoscopeRoutes(
       meta: { source: 'computed', generatedAt: new Date().toISOString() },
     };
     const etag = computeEtag(response);
-    if (req.headers['if-none-match'] === etag) {
+    if (isEtagMatch(req.headers['if-none-match'], etag)) {
       return reply.code(304).send();
     }
     reply.header('ETag', etag);
-    reply.header(
-      'Cache-Control',
-      'public, s-maxage=3600, stale-while-revalidate=86400'
-    );
+    reply.header('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
     return response;
   });
 }

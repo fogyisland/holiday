@@ -21,14 +21,14 @@ import { isValidZodiacSign, ZODIAC_SIGNS } from '@/lib/zodiac';
  * 与 `lib/api.ts` 保持同一个常量，是因为 Next.js 会取整条路由里最小的 revalidate；
  * 页面这里若还写 3600，实际生效的仍是 fetch 的 300，那个 3600 就成了误导性的注释。
  *
- * 这点和 `/almanac/[date]` 不一样——那边 `generateStaticParams` 写了 ±7 天的窗口，
- * 且内容由 URL 里的确定日期决定，不存在跨日翻页问题，所以留在 STABLE 档。
+ * 这点和 `/almanac/[date]` 一样：两者都依赖同进程 API 取数，均走动态渲染，
+ * 构建期不请求 API。
  */
-export const revalidate = 300;
-
-export function generateStaticParams(): Array<{ sign: string }> {
-  return ZODIAC_SIGNS.map((z) => ({ sign: z.sign }));
-}
+/**
+ * 依赖同进程 API 的今日运势：动态渲染（不预渲染），构建期不请求 API，
+ * 跨日也不会把昨天的页面固化在静态缓存里。
+ */
+export const dynamic = 'force-dynamic';
 
 /**
  * 标题里的中文星座名从 `ZODIAC_SIGNS` 查表，而不是等 API 回包里的 `nameZh`——
@@ -68,7 +68,7 @@ export default async function SignPage({
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-4">
+    <div className="mx-auto max-w-4xl p-4 py-8">
       <h1 className="mb-4 text-3xl font-bold">星座 · {item.nameZh}</h1>
       <ZodiacPicker active={sign} />
       <div className="mt-6">

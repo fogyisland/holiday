@@ -1,6 +1,5 @@
 import type { Almanac, Day, PayInput, PayResult } from '@holiday/shared';
-
-const API_BASE = process.env.API_BASE_URL ?? 'http://localhost:4000';
+import { API_BASE_URL } from './apiBase';
 
 /**
  * 每个端点的 Next.js fetch 缓存时长（秒）。分两档，依据是"内容什么时候会变"：
@@ -36,7 +35,7 @@ export async function apiFetch<T>(
   init?: RequestInit,
   revalidate: number = REVALIDATE.STABLE,
 ): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     next: { revalidate },
   });
@@ -125,7 +124,14 @@ export interface PayResponse {
  * 其他情况 fallback 到 "计算失败，请稍后重试"。
  */
 export async function fetchPay(input: PayInput): Promise<PayResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/pay/calculate`, {
+  // 浏览器端调用走站点同源 `/api/v1/*`（Next 的 Route Handler 转发到 Fastify）：
+  // API_BASE_URL 是构建期注入的本机地址，在浏览器里请求它会把远程用户的请求
+  // 打到用户自己的 127.0.0.1:3856。服务端（Node）不支持相对 URL，则直连 API 基址。
+  const url =
+    typeof window === 'undefined'
+      ? `${API_BASE_URL}/api/v1/pay/calculate`
+      : '/api/v1/pay/calculate';
+  const res = await fetch(url, {
     method: 'POST',
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
@@ -142,4 +148,137 @@ export async function fetchPay(input: PayInput): Promise<PayResponse> {
     throw new Error(msg);
   }
   return res.json() as Promise<PayResponse>;
+}
+
+/* ------------------------------------------------------------------ *
+ * 万年历
+ * ------------------------------------------------------------------ */
+
+/** 万年历里的农历信息。字段与 API 的 `/calendar` 响应一一对应。 */
+export interface LunarInfo {
+  date: string;
+  lunarYear: number;
+  lunarMonth: number;
+  lunarDay: number;
+  isLeapMonth: boolean;
+  monthZh: string;
+  dayZh: string;
+  shengXiao: string;
+  ganzhiYear: string;
+  ganzhiMonth: string;
+  ganzhiDay: string;
+  festivals: string[];
+  otherFestivals: string[];
+}
+
+/** 万年历单日。 */
+export interface CalendarDay {
+  date: string;
+  weekday: string;
+  weekdayZh: string;
+  dayType: Day['dayType'];
+  isLegalHoliday: boolean;
+  isObservedOff: boolean;
+  isMakeupWork: boolean;
+  holidayName: string | null;
+  payMultiplier: number;
+  source: string;
+  fromDatabase: boolean;
+  lunar: LunarInfo;
+  solarTerm: string | null;
+  festivals: string[];
+  otherFestivals: string[];
+}
+
+/** 单日黄历详情（`/calendar/day` 返回的 `almanac` 部分）。 */
+export interface AlmanacDetail {
+  date: string;
+  yi: string[];
+  ji: string[];
+  jiShen: string[];
+  xiongSha: string[];
+  chong: string;
+  sha: string;
+  xiu: string;
+  xiShen: string;
+  fuShen: string;
+  caiShen: string;
+  pengZuGan: string;
+  pengZuZhi: string;
+  naYin: string;
+  zhiXing: string;
+  tianShen: string;
+  tianShenType: string;
+  tianShenLuck: string;
+  festivals: string[];
+  otherFestivals: string[];
+}
+
+export interface CalendarResponse {
+  data: {
+    year: number;
+    month: number | null;
+    days: CalendarDay[];
+    solarTerms: Array<{ date: string; name: string }>;
+    fromDatabase: boolean;
+  };
+  meta: { source: string; generatedAt: string };
+}
+
+export interface CalendarDayDetailResponse {
+  data: { date: string; day: CalendarDay; almanac: AlmanacDetail };
+  meta: { source: string; generatedAt: string };
+}
+
+/**
+ * 万年历视图。
+ *
+ * 指定 `month` 取月视图，不指定取整年。年份是确定值，缓存走 STABLE 档。
+ */
+export function fetchCalendar(year: number, month?: number): Promise<CalendarResponse> {
+  const qs = new URLSearchParams({ year: String(year) });
+  if (month !== undefined) qs.set('month', String(month));
+  return apiFetch<CalendarResponse>(
+    `/api/v1/calendar?${qs.toString()}`,
+    undefined,
+    REVALIDATE.STABLE,
+  );
+}
+
+/** 万年历单日详情（含完整黄历）。 */
+export function fetchCalendarDay(date: string): Promise<CalendarDayDetailResponse> {
+  return apiFetch<CalendarDayDetailResponse>(
+    `/api/v1/calendar/day?date=${date}`,
+    undefined,
+    REVALIDATE.STABLE,
+  );
+}
+
+/** 某年的 24 个节气。 */
+export function fetchSolarTerms(year: number): Promise<{
+  data: Array<{ date: string; name: string }>;
+  meta: { source: string; generatedAt: string };
+}> {
+  return apiFetch(`/api/v1/solar-terms?year=${year}`, undefined, REVALIDATE.STABLE);
+}
+
+/** 某年的法定假期区段。 */
+export interface HolidayRange {
+  name: string;
+  start: string;
+  end: string;
+  days: number;
+  hasMakeupWork: boolean;
+}
+
+export function fetchHolidayRanges(year: number): Promise<{
+  data: {
+    year: number;
+    holidays: HolidayRange[];
+    makeupWorkDays: string[];
+    fromDatabase: boolean;
+  };
+  meta: { source: string; generatedAt: string };
+}> {
+  return apiFetch(`/api/v1/holidays?year=${year}`, undefined, REVALIDATE.STABLE);
 }

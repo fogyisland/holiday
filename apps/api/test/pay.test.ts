@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+﻿import { describe, it, expect, beforeAll } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ describe('pay + holidays meta routes', () => {
   beforeAll(async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pay-meta-'));
     dbPath = join(dir, 'test.db');
-    await ingestYear(2026, dbPath);
+    await ingestYear(2026, dbPath, { fetchNotice: async () => null });
 
     // Seed holidays_meta table — no data-ingest seeding exists for this table yet.
     const db = openDatabase(dbPath);
@@ -78,6 +78,21 @@ describe('pay + holidays meta routes', () => {
       });
       expect(res.statusCode).toBe(400);
       expect(res.json().error.code).toBe('INVALID_RANGE');
+    });
+
+    it('rejects years outside the supported lunar range with 400', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/pay/calculate',
+        payload: {
+          startDate: '1899-01-01',
+          endDate: '1899-01-02',
+          baseSalary: 10000,
+          salaryPeriod: 'monthly',
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('INVALID_YEAR');
     });
   });
 

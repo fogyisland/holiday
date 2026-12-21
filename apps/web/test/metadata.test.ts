@@ -7,6 +7,12 @@ import { metadata as almanacMetadata } from '../src/app/almanac/page';
 import { metadata as horoscopeMetadata } from '../src/app/horoscope/page';
 import { metadata as calculatorMetadata } from '../src/app/calculator/page';
 import { metadata as aboutMetadata } from '../src/app/about/page';
+import { metadata as openSourceMetadata } from '../src/app/open-source/page';
+import { metadata as apiDocsMetadata } from '../src/app/api-docs/page';
+import { metadata as solutionsMetadata } from '../src/app/solutions/page';
+import { metadata as contactMetadata } from '../src/app/contact/page';
+import { metadata as termsMetadata } from '../src/app/legal/terms/page';
+import { metadata as privacyMetadata } from '../src/app/legal/privacy/page';
 import { generateMetadata as yearMetadata } from '../src/app/holidays/[year]/page';
 import { generateMetadata as dateMetadata } from '../src/app/almanac/[date]/page';
 import { generateMetadata as signMetadata } from '../src/app/horoscope/[sign]/page';
@@ -47,10 +53,16 @@ describe('static page metadata', () => {
   const pages: Array<[string, Metadata, string]> = [
     ['home', homeMetadata, '节假日'],
     ['holidays', holidaysMetadata, '节假日'],
-    ['almanac', almanacMetadata, '今日黄历'],
+    ['almanac', almanacMetadata, '今日老黄历'],
     ['horoscope', horoscopeMetadata, '今日星座'],
     ['calculator', calculatorMetadata, '薪酬计算器'],
     ['about', aboutMetadata, '关于'],
+    ['open-source', openSourceMetadata, '开源与免费'],
+    ['api-docs', apiDocsMetadata, 'API 文档'],
+    ['solutions', solutionsMetadata, '解决方案'],
+    ['contact', contactMetadata, '获取 API Key'],
+    ['terms', termsMetadata, '服务条款'],
+    ['privacy', privacyMetadata, '隐私政策'],
   ];
 
   for (const [name, m, expected] of pages) {
@@ -67,7 +79,7 @@ describe('static page metadata', () => {
   it('home overrides the template with an absolute title', () => {
     // 首页标题自带站名，套 template 会变成「… 节假日 · 节假日」。
     const t = homeMetadata.title as { absolute?: string };
-    expect(t.absolute).toBe('节假日 · 中国节假日 黄历 星座 薪酬');
+    expect(t.absolute).toBe('节假日 · 免费开源的中国节假日与万年历数据服务');
   });
 
   it('holidays index avoids the "节假日 · 节假日" stutter', () => {
@@ -92,7 +104,7 @@ describe('dynamic page metadata', () => {
 
   it('almanac/[date] puts the date in the title', async () => {
     const m = await dateMetadata({ params: Promise.resolve({ date: '2026-08-11' }) });
-    expect(titleText(m)).toBe('2026-08-11 黄历');
+    expect(titleText(m)).toBe('2026-08-11 老黄历');
   });
 
   it('almanac/[date] does not echo an invalid date back into the title', async () => {

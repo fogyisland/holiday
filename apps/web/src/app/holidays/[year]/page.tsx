@@ -2,9 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { YearCalendar } from '@/components/calendar/YearCalendar';
 import { fetchDays } from '@/lib/api';
-import { STATIC_YEARS, isSupportedYear } from '@/lib/years';
+import { isSupportedYear } from '@/lib/years';
 
-export const revalidate = 86400;
+/**
+ * 页面依赖同进程 API 取当年日数据。动态渲染：构建期不请求 API（干净检出
+ * 无需先起服务即可 `next build`），请求时再从同进程 Fastify 取实时数据。
+ */
+export const dynamic = 'force-dynamic';
 
 /**
  * 标题依赖 `[year]` 参数，只能走 `generateMetadata`，静态 `metadata` 拿不到 params。
@@ -23,10 +27,6 @@ export async function generateMetadata({
   };
 }
 
-export function generateStaticParams(): Array<{ year: string }> {
-  return STATIC_YEARS.map((y) => ({ year: String(y) }));
-}
-
 export default async function YearPage({ params }: { params: Promise<{ year: string }> }) {
   const { year } = await params;
   const yearNum = Number(year);
@@ -34,13 +34,13 @@ export default async function YearPage({ params }: { params: Promise<{ year: str
     notFound();
   }
 
-  const res = await fetchDays(yearNum);
-  if (res.data.length === 0) {
+  const res = await fetchDays(yearNum).catch(() => null);
+  if (!res || res.data.length === 0) {
     notFound();
   }
 
   return (
-    <div className="mx-auto max-w-6xl p-4">
+    <div className="mx-auto max-w-6xl p-4 py-8">
       <h1 className="mb-6 text-3xl font-bold">{year} 年日历</h1>
       <YearCalendar year={yearNum} days={res.data} />
     </div>

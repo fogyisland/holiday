@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function HoroscopeIndex() {
   return (
-    <div className="mx-auto max-w-4xl p-4">
+    <div className="mx-auto max-w-4xl p-4 py-8">
       <h1 className="mb-2 text-3xl font-bold">星座</h1>
       <p className="text-sm text-gray-600">选择你的星座查看今日运势</p>
       <div className="mt-6">

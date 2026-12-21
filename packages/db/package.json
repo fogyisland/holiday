@@ -12,19 +12,20 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-schema.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint\""
   },
   "dependencies": {
     "@holiday/shared": "*",
-    "better-sqlite3": "11.10.0"
+    "better-sqlite3": "11.10.0",
+    "mysql2": "^3.27.0"
   },
   "devDependencies": {
-    "typescript": "5.5.4",
-    "vitest": "2.0.5",
+    "@types/better-sqlite3": "7.6.11",
     "@types/node": "22.5.0",
-    "@types/better-sqlite3": "7.6.11"
+    "typescript": "5.5.4",
+    "vitest": "2.0.5"
   }
 }

@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import { todayInShanghai } from '@/lib/date';
 
 export const metadata: Metadata = {
-  title: '今日黄历',
-  description: '今日黄历宜忌、冲煞、五行与吉神方位，内容仅供文化参考。',
+  title: '今日老黄历',
+  description:
+    '今日老黄历：公历农历对照、宜忌、冲煞、吉神方位、值神星宿与彭祖百忌，内容仅供文化参考。',
 };
 
 /**

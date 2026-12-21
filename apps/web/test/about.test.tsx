@@ -58,7 +58,7 @@ describe('AboutPage', () => {
     render(<AboutPage />);
     const year = Number(todayInShanghai().slice(0, 4));
     const text = document.body.textContent ?? '';
-    expect(text).toContain(`© ${year} 节假日 · All rights reserved`);
+    expect(text).toContain(`© ${year} 节假日 · MIT License`);
     // Also assert it is NOT hardcoded to 2026 (or any other literal).
     const pageSource = readFileSync(
       resolve(__dirname, '../src/app/about/page.tsx'),

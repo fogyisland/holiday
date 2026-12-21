@@ -114,6 +114,301 @@ export interface HolidaysMeta {
 }
 
 /**
+ * 商务咨询线索。
+ *
+ * 来自站点「联系我们」表单。字段刻意保持最少——只要能回复就行，
+ * 收集用不上的个人信息对访客是负担，对站点是风险。
+ */
+export interface Lead {
+  id: string;
+  /** 入库时间（本地时间，`YYYY-MM-DD HH:mm:ss`）。 */
+  createdAt: string;
+  name: string;
+  email: string;
+  company: string | null;
+  phone: string | null;
+  /** 团队规模，如「1-20 人」。 */
+  companySize: string | null;
+  /** 意向套餐，如 'pro'。 */
+  plan: string | null;
+  message: string;
+  /** 线索来源，默认 'web'。 */
+  source: string;
+  /** 处理状态，默认 'new'。 */
+  status: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 人事排班
+ * ------------------------------------------------------------------ */
+
+/** 员工。 */
+export interface StaffMember {
+  id: string;
+  name: string;
+  role?: string;
+  /** 不能上班的日期。 */
+  unavailableDates?: string[];
+  /** 每周固定休息的星期（0 = 周日）。 */
+  weeklyRestDays?: number[];
+  /** 最大连续上班天数。 */
+  maxConsecutiveDays?: number;
+  /** 每周至少休息几天。 */
+  minRestDaysPerWeek?: number;
+  /** 每月最多上班天数。 */
+  maxWorkDaysPerMonth?: number;
+  /** 能上的班次 id；不填表示都能上。 */
+  availableShifts?: string[];
+}
+
+/** 班次。 */
+export interface ShiftDef {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+}
+
+/** 某天的排班需求。 */
+export interface DayRequirement {
+  date: string;
+  /** 班次 id → 需要人数。 */
+  needs: Record<string, number>;
+}
+
+/** 排班条件。 */
+export interface ScheduleConstraints {
+  holidays?: string[];
+  makeupWorkdays?: string[];
+  allowHolidayWork?: boolean;
+  preferConsecutive?: boolean;
+  minWorkDaysPerMonth?: number;
+  /** 一个人一天最多上几个班（默认 1）。 */
+  maxShiftsPerDay?: number;
+}
+
+/** 排班输入。 */
+export interface ScheduleInput {
+  month: string;
+  staff: StaffMember[];
+  shifts: ShiftDef[];
+  requirements?: DayRequirement[];
+  constraints?: ScheduleConstraints;
+}
+
+/** 一条排班结果。 */
+export interface ScheduleAssignment {
+  date: string;
+  shiftId: string;
+  staffId: string;
+}
+
+/** 某人的排班汇总。 */
+export interface StaffSummary {
+  staffId: string;
+  name: string;
+  role: string | null;
+  workDays: number;
+  restDays: number;
+  byShift: Record<string, number>;
+  weekendWorkDays: number;
+  holidayWorkDays: number;
+}
+
+/** 排班缺口。 */
+export interface ScheduleShortage {
+  date: string;
+  shiftId: string;
+  missing: number;
+}
+
+/** 排班违规。 */
+export interface ScheduleViolation {
+  staffId: string;
+  date: string;
+  reason: string;
+}
+
+/** 排班结果。 */
+export interface ScheduleResult {
+  assignments: ScheduleAssignment[];
+  summary: StaffSummary[];
+  shortages: ScheduleShortage[];
+  violations: ScheduleViolation[];
+  warnings: string[];
+}
+
+/* ------------------------------------------------------------------ *
+ * 排课
+ * ------------------------------------------------------------------ */
+
+/** 一个班。 */
+export interface TimetableClass {
+  id: string;
+  name: string;
+  grade: number;
+  /** 每周课时需求：科目 id → 节数。 */
+  weeklyHours: Record<string, number>;
+}
+
+/** 一位教师。 */
+export interface TimetableTeacher {
+  id: string;
+  name: string;
+  /** 能教的科目 id。 */
+  subjects: string[];
+  unavailableDates?: string[];
+}
+
+/** 一个节次。 */
+export interface TimetablePeriod {
+  index: number;
+  label: string;
+  slot: 'morning' | 'afternoon' | 'evening';
+}
+
+/** 排课输入。 */
+export interface SemesterTimetableInput {
+  startDate: string;
+  endDate: string;
+  weekdays: number[];
+  periods: TimetablePeriod[];
+  classes: TimetableClass[];
+  teachers?: TimetableTeacher[];
+  noClassDates?: string[];
+  maxPeriodsPerDay?: number;
+  allowConsecutiveSameSubject?: boolean;
+  maxConsecutiveSameSubject?: number;
+}
+
+/** 排课结果。 */
+export interface TimetableResult {
+  grid: Record<string, Record<string, Record<string, string>>>;
+  scheduled: Record<string, Record<string, number>>;
+  required: Record<string, Record<string, number>>;
+  issues: Array<{
+    type: 'unscheduled' | 'teacher-conflict' | 'daily-limit' | 'consecutive';
+    classId?: string;
+    teacherId?: string;
+    date?: string;
+    message: string;
+  }>;
+  stats: {
+    teachingDays: number;
+    totalLessons: number;
+    scheduledLessons: number;
+    unscheduled: number;
+    teacherConflicts: number;
+  };
+}
+
+/** 课程目录里的一门课。 */
+export interface CurriculumSubject {
+  id: string;
+  name: string;
+  /** 学段：primary 小学 / junior 初中 / senior 高中。 */
+  stage: 'primary' | 'junior' | 'senior';
+  /** 适用年级区间 [最小, 最大]。 */
+  grades: [number, number];
+  /** 官方课时比例区间（占总课时百分比）；官方未公布的科目为 null。 */
+  ratioRange: [number, number] | null;
+  /** 每周课时的**参考值**（按比例区间推算），可在页面上改。 */
+  defaultWeeklyHours: number;
+  /** 依据说明。 */
+  source: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 退休金（基本养老金）计算
+ * ------------------------------------------------------------------ */
+
+/** 延迟退休政策下的三个分组。 */
+export type PensionGender = 'male' | 'female50' | 'female55';
+
+/** 法定退休年龄与退休年月。 */
+export interface StatutoryRetirement {
+  gender: PensionGender;
+  /** 原法定退休年龄（月数）：男 720、女55 660、女50 600。 */
+  originalAgeMonths: number;
+  /** 改革后的法定退休年龄（月数，含延迟月数）。 */
+  retirementAgeMonths: number;
+  /** 延迟月数。 */
+  delayMonths: number;
+  /** 法定退休年月 `YYYY`。 */
+  retirementYear: number;
+  /** 法定退休月份 1–12。 */
+  retirementMonth: number;
+  /** 法定退休年龄（含小数，如 60.0833 表示 60 周岁 1 个月）。 */
+  retirementAge: number;
+  /** 该分组的政策说明。 */
+  policyLabel: string;
+}
+
+/** 退休金计算的输入。 */
+export interface PensionInput {
+  gender: PensionGender;
+  /** 出生年。 */
+  birthYear: number;
+  /** 出生月 1–12。 */
+  birthMonth: number;
+  /** 参加工作（开始缴费）年。 */
+  startYear: number;
+  /** 参加工作（开始缴费）月 1–12。 */
+  startMonth: number;
+  /** 实际退休年；不给则取法定退休年。 */
+  retirementYear?: number;
+  /** 实际退休月；不给则取法定退休月。 */
+  retirementMonth?: number;
+  /** 月缴费基数（元）。 */
+  contributionBase: number;
+  /** 退休时当地计发基数（元/月）。 */
+  wageBase: number;
+  /** 平均缴费工资指数（0.6–3）。 */
+  contributionIndex: number;
+  /** 个人账户记账利率（%，如 3 表示 3%）。 */
+  accountRate: number;
+  /** 视同缴费年限（年），"中人"过渡性养老金用。 */
+  deemedYears?: number;
+  /** 本人指数化平均缴费工资（过渡性养老金用）。 */
+  indexedWage?: number;
+  /** 过渡性养老金过渡系数（各省常见 0.01–0.014，默认 0.01）。 */
+  transitionCoeff?: number;
+}
+
+/** 退休金计算的结果。 */
+export interface PensionResult {
+  statutory: StatutoryRetirement;
+  /** 实际退休年。 */
+  retirementYear: number;
+  /** 实际退休月。 */
+  retirementMonth: number;
+  /** 缴费年限（年）。 */
+  contributionYears: number;
+  /** 计发月数。 */
+  retirementMonths: number;
+  /** 退休时个人账户储存额（元）。 */
+  accountBalance: number;
+  /** 基础养老金（元/月）。 */
+  basePension: number;
+  /** 个人账户养老金（元/月）。 */
+  accountPension: number;
+  /** 过渡性养老金（元/月）。 */
+  transitionalPension: number;
+  /** 月养老金合计（元）。 */
+  totalMonthly: number;
+  /** 年养老金合计（元）。 */
+  totalAnnual: number;
+  /** 养老金替代率（养老金 ÷ 缴费基数）。 */
+  replacementRate: number;
+  /** 当年适用的最低缴费年限。 */
+  minContributionYears: number;
+  /** 缴费年限是否达到最低要求。 */
+  meetsMinimum: boolean;
+  /** 计算依据的条款说明。 */
+  rules: string[];
+}
+
+/**
  * 十二星座的规范顺序与中文名。摩羯在最前，与 data-ingest 的生成顺序一致。
  * 放在 shared 里是因为 data-ingest 和 web 都要用，而 data-ingest 不在 web 的依赖图里。
  */
@@ -136,4 +431,140 @@ export const ZODIAC_SIGN_SLUGS: ReadonlyArray<string> = ZODIAC_SIGNS.map((z) => 
 
 export function isValidZodiacSign(slug: string): boolean {
   return ZODIAC_SIGN_SLUGS.includes(slug);
+}
+
+/* ------------------------------------------------------------------ *
+ * 用户、Token 审批制、系统设置与审计日志
+ * ------------------------------------------------------------------ */
+
+export type UserRole = 'user' | 'admin';
+export type UserStatus = 'active' | 'disabled';
+export type TokenKind = 'api' | 'mcp' | 'both';
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
+export type TokenStatus = 'active' | 'revoked';
+
+export interface PublicUser {
+  id: string;
+  username: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface UserRecord extends PublicUser {
+  passwordHash: string;
+}
+
+export interface SessionRecord {
+  token: string;
+  userId: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface TokenApplication {
+  id: string;
+  userId: string;
+  username?: string;
+  email?: string;
+  kind: TokenKind;
+  name: string;
+  purpose: string;
+  requestedRateLimit: number;
+  status: ApplicationStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface ApiTokenInfo {
+  id: string;
+  tokenPrefix: string;
+  userId: string;
+  username?: string;
+  applicationId: string | null;
+  kind: TokenKind;
+  name: string;
+  rateLimit: number;
+  status: TokenStatus;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface ApiTokenRecord extends ApiTokenInfo {
+  tokenHash: string;
+}
+
+export interface SystemSettingEntry {
+  key: string;
+  value: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface SystemSettings {
+  initialized: boolean;
+  siteName: string;
+  siteDescription: string;
+  allowRegistration: boolean;
+  requireTokenForMcp: boolean;
+  anonymousRateLimit: number;
+  keyedRateLimit: number;
+  proxyAllowHosts: string[];
+  govCnEnabled: boolean;
+  defaultYears: number[];
+}
+
+export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
+  initialized: false,
+  siteName: '节假日',
+  siteDescription: '免费开源的中国节假日、黄历、万年历与薪酬计算数据服务',
+  allowRegistration: true,
+  requireTokenForMcp: false,
+  anonymousRateLimit: 120,
+  keyedRateLimit: 600,
+  proxyAllowHosts: ['www.gov.cn', 'gov.cn', 'sousuo.www.gov.cn', 'www.moe.gov.cn', 'moe.gov.cn'],
+  govCnEnabled: true,
+  defaultYears: [2025, 2026, 2027],
+};
+
+export interface AuditLog {
+  id: string;
+  actorId: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+/** 省/市基本养老金计发基数与过渡系数配置。 */
+export interface PensionBase {
+  regionCode: string;
+  regionName: string;
+  year: number;
+  wageBase: number;
+  transitionCoeff: number;
+  source: 'official' | 'reference' | 'manual';
+  sourceUrl: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+
+export type UserRecordKind = 'pay' | 'pension' | 'schedule' | 'timetable' | 'subjects';
+
+/** 登录用户保存的工具查询/测算记录。 */
+export interface UserSavedRecord {
+  id: string;
+  userId: string;
+  kind: UserRecordKind;
+  title: string;
+  inputJson: string;
+  resultJson: string;
+  createdAt: string;
 }

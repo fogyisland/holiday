@@ -1,0 +1,969 @@
+{
+  "version": "2021.1",
+  "source": "《普通高校本科招生专业选考科目要求指引（试行）》（教育部 2021）",
+  "note": "权重为按专业大类招生规模的粗略估计，只用于组合排序，不代表真实名额；真实要求以各高校当年发布的选考科目要求为准。",
+  "groups": [
+    {
+      "id": "computer",
+      "name": "计算机类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 7,
+      "careers": "软件开发、算法、云计算、网络安全"
+    },
+    {
+      "id": "electronic-info",
+      "name": "电子信息类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 5.5,
+      "careers": "芯片、嵌入式、通信、硬件"
+    },
+    {
+      "id": "electrical",
+      "name": "电气类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 3.5,
+      "careers": "电网、新能源、装备制造"
+    },
+    {
+      "id": "mechanical",
+      "name": "机械类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 6.5,
+      "careers": "制造、机器人、汽车、装备"
+    },
+    {
+      "id": "civil",
+      "name": "土木类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 4.5,
+      "careers": "建筑、基建、勘察设计"
+    },
+    {
+      "id": "architecture",
+      "name": "建筑类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "建筑设计、城市规划"
+    },
+    {
+      "id": "material",
+      "name": "材料类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 2,
+      "careers": "新材料、半导体材料、冶金"
+    },
+    {
+      "id": "chemical-engineering",
+      "name": "化工与制药类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 3,
+      "careers": "化工、材料、制药生产"
+    },
+    {
+      "id": "automation",
+      "name": "自动化类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 3.5,
+      "careers": "工业自动化、智能制造、控制"
+    },
+    {
+      "id": "aerospace",
+      "name": "航空航天类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "飞行器、卫星、航发"
+    },
+    {
+      "id": "instrument",
+      "name": "仪器类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "精密测量、光电、检测"
+    },
+    {
+      "id": "energy",
+      "name": "能源动力类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "电力、动力工程、氢能"
+    },
+    {
+      "id": "transport",
+      "name": "交通运输类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 2,
+      "careers": "铁路、民航、车辆"
+    },
+    {
+      "id": "geology-mining",
+      "name": "地质类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "地质勘探、资源、应急"
+    },
+    {
+      "id": "weapon",
+      "name": "兵器类",
+      "discipline": "工学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "国防装备"
+    },
+    {
+      "id": "math",
+      "name": "数学类",
+      "discipline": "理学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "科研、教育、金融分析"
+    },
+    {
+      "id": "physics-major",
+      "name": "物理学类",
+      "discipline": "理学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "科研、光电、量子"
+    },
+    {
+      "id": "chemistry-major",
+      "name": "化学类",
+      "discipline": "理学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "科研、化工、材料研发"
+    },
+    {
+      "id": "geography-major",
+      "name": "地理科学类",
+      "discipline": "理学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "测绘、规划、遥感"
+    },
+    {
+      "id": "psychology",
+      "name": "心理学类",
+      "discipline": "理学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "心理咨询、人力资源、医疗心理"
+    },
+    {
+      "id": "clinical-medicine",
+      "name": "临床医学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry",
+          "biology"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry",
+          "biology"
+        ],
+        "anyOf": []
+      },
+      "weight": 2.5,
+      "careers": "临床医生、规培、专科"
+    },
+    {
+      "id": "stomatology",
+      "name": "口腔医学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry",
+          "biology"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry",
+          "biology"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "口腔医生、正畸"
+    },
+    {
+      "id": "traditional-chinese",
+      "name": "中医学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "中医临床、中药、针灸"
+    },
+    {
+      "id": "basic-medicine",
+      "name": "基础医学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "医学研究、实验室"
+    },
+    {
+      "id": "pharmacy",
+      "name": "药学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "药企、研发、流通"
+    },
+    {
+      "id": "nursing",
+      "name": "护理学类",
+      "discipline": "医学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 2.5,
+      "careers": "临床护理、护理管理"
+    },
+    {
+      "id": "medical-technology",
+      "name": "医学技术类",
+      "discipline": "医学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "检验、影像、病理"
+    },
+    {
+      "id": "agriculture",
+      "name": "农学类",
+      "discipline": "农学",
+      "p3": {
+        "required": [
+          "physics"
+        ],
+        "anyOf": [
+          "chemistry",
+          "biology"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [],
+        "anyOf": [
+          "chemistry",
+          "biology"
+        ]
+      },
+      "weight": 2,
+      "careers": "种植、育种、农业科研"
+    },
+    {
+      "id": "economics",
+      "name": "经济学类",
+      "discipline": "经济学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 2.5,
+      "careers": "宏观经济、金融研究、政策"
+    },
+    {
+      "id": "finance",
+      "name": "金融学类",
+      "discipline": "经济学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 3.5,
+      "careers": "银行、券商、基金、风控"
+    },
+    {
+      "id": "public-finance",
+      "name": "财政学类",
+      "discipline": "经济学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "财政、税务、审计"
+    },
+    {
+      "id": "law",
+      "name": "法学类",
+      "discipline": "法学",
+      "p3": {
+        "required": [
+          "history"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 5.5,
+      "careers": "律师、法官检察官、公关合规"
+    },
+    {
+      "id": "political-science",
+      "name": "政治学类",
+      "discipline": "法学",
+      "p3": {
+        "required": [
+          "politics"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [
+          "politics"
+        ],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "党政机关、外交、国际关系"
+    },
+    {
+      "id": "chinese-literature",
+      "name": "中国语言文学类",
+      "discipline": "文学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 4,
+      "careers": "编辑、教师、写作、传媒"
+    },
+    {
+      "id": "foreign-language",
+      "name": "外国语言文学类",
+      "discipline": "文学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 2,
+      "careers": "翻译、外贸、跨境电商"
+    },
+    {
+      "id": "news",
+      "name": "新闻传播类",
+      "discipline": "文学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 1.5,
+      "careers": "记者、新媒体、内容运营"
+    },
+    {
+      "id": "history-major",
+      "name": "历史学类",
+      "discipline": "历史学",
+      "p3": {
+        "required": [
+          "history"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "文博、考古、教育"
+    },
+    {
+      "id": "philosophy",
+      "name": "哲学类",
+      "discipline": "哲学",
+      "p3": {
+        "required": [
+          "history"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.3,
+      "careers": "研究、宗教、出版"
+    },
+    {
+      "id": "teacher-education",
+      "name": "教育学类",
+      "discipline": "教育学",
+      "p3": {
+        "required": [],
+        "anyOf": [
+          "physics",
+          "history"
+        ],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 6,
+      "careers": "中小学教师、教研、教育管理"
+    },
+    {
+      "id": "sports-education",
+      "name": "体育学类",
+      "discipline": "教育学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "体育教师、教练、赛事运营"
+    },
+    {
+      "id": "business-admin",
+      "name": "工商管理类",
+      "discipline": "管理学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 7,
+      "careers": "企业运营、市场、人力"
+    },
+    {
+      "id": "engineering-management",
+      "name": "管理科学与工程类",
+      "discipline": "管理学",
+      "p3": {
+        "required": [
+          "physics",
+          "chemistry"
+        ],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "physics",
+        "required": [
+          "chemistry"
+        ],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "供应链、质量、量化管理"
+    },
+    {
+      "id": "logistics",
+      "name": "物流与供应链类",
+      "discipline": "管理学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "物流、采购、仓储"
+    },
+    {
+      "id": "tourism",
+      "name": "旅游管理类",
+      "discipline": "管理学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 1,
+      "careers": "酒店、旅行社、文旅运营"
+    },
+    {
+      "id": "art",
+      "name": "艺术学类",
+      "discipline": "艺术学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 4,
+      "careers": "设计、美术、音乐、传媒"
+    },
+    {
+      "id": "public-security",
+      "name": "公安学类",
+      "discipline": "公安学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.5,
+      "careers": "公安、警务管理"
+    },
+    {
+      "id": "library-info",
+      "name": "图书情报与档案管理类",
+      "discipline": "管理学",
+      "p3": {
+        "required": [],
+        "anyOf": [],
+        "forbidden": []
+      },
+      "p312": {
+        "first": "either",
+        "required": [],
+        "anyOf": []
+      },
+      "weight": 0.3,
+      "careers": "档案、情报、出版"
+    }
+  ]
+}

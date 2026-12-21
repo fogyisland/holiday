@@ -5,6 +5,41 @@ import { PayForm } from '../src/components/calculator/PayForm';
 import * as api from '../src/lib/api';
 import type { PayResult, DayType } from '@holiday/shared';
 
+describe('PayForm — 结果与输入一致性', () => {
+  it('修改输入后把旧结果标为过期，并禁止保存', async () => {
+    vi.spyOn(api, 'fetchPay').mockResolvedValue({
+      data: basePayResult(),
+      meta: { source: 'computed', generatedAt: '2026-08-11T00:00:00.000Z' },
+    });
+    render(<PayForm initial={{ startDate: '2026-08-11', endDate: '2026-09-10' }} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '计算' }));
+    await waitFor(() => expect(screen.queryByText(/13,?793/)).not.toBeNull());
+    expect(screen.queryByRole('button', { name: /保存/ })).not.toBeNull();
+
+    // 改薪资：旧金额不能再冒充当前输入的结果。
+    fireEvent.change(document.getElementById('baseSalary') as HTMLInputElement, {
+      target: { value: '20000' },
+    });
+    expect(screen.queryByRole('button', { name: /保存/ })).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('输入已修改');
+  });
+
+  it('取消勾选上班日不会把结果误判为过期', async () => {
+    vi.spyOn(api, 'fetchPay').mockResolvedValue({
+      data: basePayResult(),
+      meta: { source: 'computed', generatedAt: '2026-08-11T00:00:00.000Z' },
+    });
+    render(<PayForm initial={{ startDate: '2026-08-11', endDate: '2026-09-10' }} />);
+    fireEvent.click(screen.getByRole('button', { name: '计算' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /保存/ })).not.toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: '全不选' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('button', { name: /保存/ })).not.toBeNull();
+  });
+});
+
 function basePayResult(overrides: Partial<PayResult> = {}): PayResult {
   const breakdown = Array.from({ length: 30 }, (_, i) => {
     const day = String(i + 1).padStart(2, '0');
@@ -385,5 +420,46 @@ describe('PayForm — no navigation on submit', () => {
     // 没有 form 提交、没有 router.replace
     expect(replaceSpy).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('PayForm — date checklist', () => {
+  it('lists dates in range checked by default and excludes unchecked dates from totalPay', async () => {
+    vi.spyOn(api, 'fetchPay').mockResolvedValue({
+      data: {
+        summary: {
+          totalDays: 2,
+          legalDays: 1,
+          restDays: 0,
+          workDays: 1,
+          dailyBase: 500,
+          totalPay: 2000,
+        },
+        breakdown: [
+          { date: '2026-10-01', name: '国庆节', type: 'legal', multiplier: 3, dailyBase: 500, pay: 1500 },
+          { date: '2026-10-02', name: null, type: 'work', multiplier: 1, dailyBase: 500, pay: 500 },
+        ],
+        rulesApplied: [],
+      },
+      meta: { source: 'computed', generatedAt: '2026-10-01T00:00:00.000Z' },
+    });
+
+    render(<PayForm initial={{ startDate: '2026-10-01', endDate: '2026-10-02' }} />);
+
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
+    expect(checkboxes.length).toBe(2);
+    expect(checkboxes[0]?.checked).toBe(true);
+    expect(checkboxes[1]?.checked).toBe(true);
+
+    // 取消勾选第二天
+    fireEvent.click(checkboxes[1]!);
+    expect(checkboxes[1]?.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: '计算' }));
+    await waitFor(() => {
+      expect(screen.getByText('计算结果')).toBeTruthy();
+    });
+    expect(document.querySelectorAll('tbody tr').length).toBe(1);
+    expect(screen.getAllByText(/1,500\.00/).length).toBe(2);
   });
 });
