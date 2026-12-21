@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
@@ -29,7 +28,9 @@ export function SystemInitForm({
     siteName: '节假日',
     siteDescription: '免费开源的中国节假日、黄历、万年历与薪酬计算数据服务',
     allowRegistration: true,
-    requireTokenForMcp: false,
+    // 默认开启 MCP Token 门禁：MCP 里的排课/排班工具是纯计算型开销，
+    // 匿名开放等于把 CPU 摆在公网上。取消勾选即可改为匿名开放。
+    requireTokenForMcp: true,
     anonymousRateLimit: 120,
     keyedRateLimit: 600,
     proxyAllowHosts: 'www.gov.cn,gov.cn,sousuo.www.gov.cn,www.moe.gov.cn,moe.gov.cn',
@@ -66,6 +67,13 @@ export function SystemInitForm({
     };
   }, [onInitialized]);
 
+  // 已初始化后 /init 被锁定：自动跳回默认首页。
+  useEffect(() => {
+    if (!alreadyInitialized || onInitialized) return;
+    router.replace('/');
+    router.refresh();
+  }, [alreadyInitialized, onInitialized, router]);
+
   async function testMysql() {
     setDbBusy(true);
     setDbStatus(null);
@@ -74,14 +82,10 @@ export function SystemInitForm({
       const res = await fetch('/api/v1/system/test-db', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          host: form.mysqlHost,
-          port: form.mysqlPort,
-          user: form.mysqlUser,
-          password: form.mysqlPassword,
-          database: form.mysqlDatabase,
-          initSchema: form.initMysqlSchema,
-        }),
+        // 只传 initSchema：连接目标由服务端的 MYSQL_URL 决定。
+        // 接口不接受请求指定的主机/账号/密码 —— 全新部署时它对外完全公开，
+        // 若能指定目标就等于把服务变成内网扫描器与 MySQL 爆破器。
+        body: JSON.stringify({ initSchema: form.initMysqlSchema }),
       });
       const body = (await res.json().catch(() => null)) as {
         data?: { serverVersion?: string; tablesInitialized?: boolean };
@@ -137,7 +141,8 @@ export function SystemInitForm({
       if (onInitialized) {
         onInitialized(body.data.user);
       } else {
-        router.push('/admin');
+        // 初始化完成，/init 已锁定：进入默认首页。
+        router.replace('/');
         router.refresh();
       }
     } catch (err) {
@@ -160,28 +165,8 @@ export function SystemInitForm({
       <section className="mx-auto max-w-lg rounded-lg border border-season-border bg-season-surface p-6">
         <h2 className="text-lg font-bold">系统已完成初始化</h2>
         <p className="mt-2 text-sm text-gray-700">
-          管理员账号与初始系统设置已写入数据库。如需调整参数，请登录后在后台管理中修改。
+          初始化向导已锁定，正在自动跳转到首页…
         </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            href="/admin"
-            className={cn(
-              'rounded bg-holiday-legal px-4 py-2 text-sm font-semibold text-white transition hover:brightness-90',
-              FOCUS_RING,
-            )}
-          >
-            进入后台管理
-          </Link>
-          <Link
-            href="/login"
-            className={cn(
-              'rounded border border-season-border px-4 py-2 text-sm transition hover:border-season-accent',
-              FOCUS_RING,
-            )}
-          >
-            前往登录
-          </Link>
-        </div>
       </section>
     );
   }
@@ -196,6 +181,12 @@ export function SystemInitForm({
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <fieldset className="space-y-3 rounded-lg border border-season-border bg-season-bg/50 p-4">
           <legend className="px-1 text-sm font-semibold">MySQL 数据库连接</legend>
+          <p className="text-xs text-gray-600">
+            下面的值是<b>参考值</b>：要切换数据库，请把它们写进仓库根目录的 <code>.env</code>
+            （<code>MYSQL_URL=mysql://用户:密码@主机:3306/库名</code>）并重启服务。
+            「测试连接」只会连<b>服务当前已配置</b>的那个库——接口不接受在请求里指定目标，
+            否则全新部署时它对外公开就成了内网扫描器与 MySQL 凭据爆破口。
+          </p>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-sm sm:col-span-2">
               <span className="mb-1 block font-medium">主机地址</span>
@@ -411,7 +402,7 @@ export function SystemInitForm({
             FOCUS_RING,
           )}
         >
-          {busy ? '初始化中…' : '完成初始化并进入后台'}
+          {busy ? '初始化中…' : '完成初始化并进入首页'}
         </button>
       </form>
     </section>

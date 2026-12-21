@@ -1,5 +1,8 @@
 import type { Almanac, Day, PayInput, PayResult } from '@holiday/shared';
 import { API_BASE_URL } from './apiBase';
+import { UpstreamApiError } from './errors';
+
+export { UpstreamApiError, UPSTREAM_ERROR_DIGEST } from './errors';
 
 /**
  * 每个端点的 Next.js fetch 缓存时长（秒）。分两档，依据是"内容什么时候会变"：
@@ -29,17 +32,28 @@ export const REVALIDATE = {
  * `next: { revalidate: 3600 }` 写在 `...init` 之后，调用方传进来的任何
  * `next` 选项都会被静默覆盖掉。做成具名参数后，缓存时长在每个调用点都一目了然，
  * 也不可能被悄悄吃掉。
+ *
+ * 取数失败一律抛 `UpstreamApiError`（见 `lib/errors.ts`）：页面据此渲染
+ * 「服务暂时不可用」，而不是把故障伪装成 404。
  */
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
   revalidate: number = REVALIDATE.STABLE,
 ): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    next: { revalidate },
-  });
-  if (!res.ok) throw new Error(`API ${res.status} ${path}`);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      next: { revalidate },
+    });
+  } catch (cause) {
+    // 网络层失败：连不上、超时、DNS 解析不了。
+    throw new UpstreamApiError(`无法连接上游 API（${path}）`, null, { cause });
+  }
+  if (!res.ok) {
+    throw new UpstreamApiError(`上游 API 返回 ${res.status}（${path}）`, res.status);
+  }
   return res.json() as Promise<T>;
 }
 

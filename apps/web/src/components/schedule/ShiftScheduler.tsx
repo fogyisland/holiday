@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
 import { SpreadsheetImporter } from '@/components/import/SpreadsheetImporter';
 import { sheetToStaff, type StaffColumn } from '@/lib/staffImport';
+import { SaveRecordButton } from '@/components/auth/SaveRecordButton';
+import { fetchCurrentUser } from '@/lib/authClient';
 
 /**
  * 人事排班界面。
@@ -68,6 +70,27 @@ export function ShiftScheduler() {
   const [result, setResult] = useState<ScheduleResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 假日列表单独取数失败时的提示（与主错误分开，别把两者混成一个）。 */
+  const [holidayError, setHolidayError] = useState<string | null>(null);
+  /** 已经取过假日的月份，避免初次加载后再重复拉一次。 */
+  const loadedMonthRef = useRef<string | null>(null);
+  /** 登录态：只有登录用户才给「保存到个人中心」的按钮。 */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  // 登录态只影响是否给保存按钮，读一次就够（与顶栏、登录引导条共用同一个请求）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) setSignedIn(user !== null);
+      })
+      .catch(() => {
+        if (!cancelled) setSignedIn(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 起手：拉一份示例名单（含当月法定假日）过来直接改。
   useEffect(() => {
@@ -80,6 +103,7 @@ export function ShiftScheduler() {
         setStaff(body.data.staff);
         setShifts(body.data.shifts);
         setHolidays(body.data.constraints?.holidays ?? []);
+        loadedMonthRef.current = body.data.month;
       })
       .catch(() => {
         if (!cancelled) setError('读取示例名单失败，可手工添加人员');
@@ -88,6 +112,38 @@ export function ShiftScheduler() {
       cancelled = true;
     };
   }, []);
+
+  /**
+   * 换月份后必须重新取该月的法定假日。
+   *
+   * 排班算法靠这份列表避让法定假日（`constraints.allowHolidayWork: false`），
+   * 沿用上个月的假日会造成**静默的错误结果**：
+   * 新月份的法定假日被排上人，上个月的假日反被当成休息日浪费，
+   * 界面上却毫无提示——这是全站唯一会产出错误业务数据的缺陷。
+   *
+   * 后端本来就支持按月取（`GET /api/v1/schedule/sample?month=YYYY-MM`），
+   * 过去前端没传这个参数。
+   */
+  useEffect(() => {
+    if (!month || loadedMonthRef.current === month) return;
+    let cancelled = false;
+    fetch(`/api/v1/schedule/sample?month=${encodeURIComponent(month)}`)
+      .then((res) => res.json())
+      .then((body: { data?: { constraints?: { holidays?: string[] } } }) => {
+        if (cancelled) return;
+        loadedMonthRef.current = month;
+        setHolidayError(null);
+        setHolidays(body.data?.constraints?.holidays ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHolidayError(`读取 ${month} 的法定假日失败，排班结果可能不准确，请人工核对。`);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [month]);
 
   const days = useMemo(() => {
     if (!month) return [];
@@ -175,6 +231,25 @@ export function ShiftScheduler() {
           <p className="mt-2 text-xs text-gray-600">
             本月法定假日 {holidays.length} 天已自动排除（{holidays.join('、') || '无'}）。
           </p>
+          {holidayError && (
+            <p role="alert" className="mt-2 text-xs text-holiday-legal">
+              {holidayError}
+            </p>
+          )}
+          <div className="mt-3">
+            {signedIn ? (
+              <SaveRecordButton
+                kind="schedule"
+                title={`排班方案 ${month || '未选择月份'}（${staff.length} 位员工 · ${shifts.length} 个班次）`}
+                input={{ month, staff, shifts, holidays }}
+                result={result?.summary ?? null}
+              />
+            ) : signedIn === false ? (
+              <p className="text-xs text-gray-600">
+                登录后可把这份排班方案与人员配置保存到个人中心。
+              </p>
+            ) : null}
+          </div>
         </section>
 
         <section className="rounded-lg border border-season-border bg-season-surface p-4">

@@ -21,6 +21,22 @@ const specPaths = Object.keys(doc.paths as Record<string, unknown>);
  * - 文档页列的端点 ≠ OpenAPI 规范里的端点 → 开发者照文档调会 404；
  * - 首页说的数字 ≠ 定价页写的上限 → 商务页最基本的信任就没了。
  */
+/**
+ * 端点清单是**文档页展示用的策展清单**（公开数据端点），
+ * 而 OpenAPI 规范覆盖**全部**路由（含账号、后台、系统、代理）。
+ *
+ * 所以两者不是一一对应：规范里多出来的那几条属于「不在文档页展示」的
+ * 那一类，必须显式列出来 —— 不能靠「规范里有什么就展示什么」，
+ * 那样文档页会变成一张路由表。
+ */
+const NOT_SHOWN_ON_DOCS_PAGE = [
+  '/auth/',
+  '/me/',
+  '/system/',
+  '/admin/',
+  '/proxy',
+];
+
 describe('商务文案一致性', () => {
   it('端点清单里的每一条都出现在 OpenAPI 规范中', () => {
     for (const endpoint of ENDPOINTS) {
@@ -28,10 +44,14 @@ describe('商务文案一致性', () => {
     }
   });
 
-  it('OpenAPI 规范里的每个路径都在端点清单中', () => {
+  it('OpenAPI 里没在端点清单中的路径，属于「不在文档页展示」那一类', () => {
     const documented = new Set(ENDPOINTS.map((e) => e.path));
     for (const path of specPaths) {
-      expect(documented.has(path), `端点清单缺少 ${path}`).toBe(true);
+      if (documented.has(path)) continue;
+      expect(
+        NOT_SHOWN_ON_DOCS_PAGE.some((prefix) => path.startsWith(prefix)),
+        `端点清单缺少 ${path}，也没列入「不在文档页展示」清单`,
+      ).toBe(true);
     }
   });
 

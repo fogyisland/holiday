@@ -125,13 +125,42 @@ describe('API Key 鉴权', () => {
     expect(keyed.headers['x-ratelimit-limit']).toBe('600');
   });
 
-  it('CORS 对任意来源放行（公开只读 API）', async () => {
+  it('默认不开放跨域（CORS 关闭）', async () => {
+    // 本站是同源部署（站点与 API 同一个端口），默认不需要跨域。
+    // 「反射任意 Origin」意味着将来有人打开 credentials 或把 Cookie 的
+    // SameSite 改成 None，就立刻变成账号接管 —— 所以默认关闭。
     const res = await app.inject({
       method: 'GET',
       url: '/api/v1/days?year=2026',
       headers: { origin: 'https://example.com' },
     });
-    expect(res.headers['access-control-allow-origin']).toBeTruthy();
+    expect(res.headers['access-control-allow-origin']).toBeFalsy();
+  });
+
+  it('显式配置 CORS_ORIGINS 后按名单放行', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cors-'));
+    const previous = process.env.CORS_ORIGINS;
+    process.env.CORS_ORIGINS = 'https://allowed.example';
+    try {
+      const corsApp = await buildServer(join(dir, 'test.db'));
+      const allowed = await corsApp.inject({
+        method: 'GET',
+        url: '/api/v1/days?year=2026',
+        headers: { origin: 'https://allowed.example' },
+      });
+      expect(allowed.headers['access-control-allow-origin']).toBeTruthy();
+
+      const denied = await corsApp.inject({
+        method: 'GET',
+        url: '/api/v1/days?year=2026',
+        headers: { origin: 'https://evil.example' },
+      });
+      expect(denied.headers['access-control-allow-origin']).toBeFalsy();
+      await corsApp.close();
+    } finally {
+      if (previous === undefined) delete process.env.CORS_ORIGINS;
+      else process.env.CORS_ORIGINS = previous;
+    }
   });
 
   it('数据库签发 Token 进入带 Key 配额桶（x-ratelimit-class=keyed）', async () => {

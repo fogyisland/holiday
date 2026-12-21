@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { todayInShanghai } from '@/lib/date';
 import {
+  CONTENT_LAST_UPDATED,
   COPYRIGHT_LINE,
   DATA_SOURCE_LINE,
   DISCLAIMER_PARAGRAPHS,
@@ -19,17 +20,24 @@ export const dynamic = 'force-static';
  * 关于页（服务端组件）。五个章节：项目介绍 / 数据来源 / 免责声明 / 联系方式 / 版权声明。
  *
  * 文案全部来源于 `lib/legal.ts`（法务段落）与 `lib/commerce.ts`（品牌介绍），
- * 避免与 Footer / 法律页漂移。版权年份从 `todayInShanghai()` 推导
- * （构建期注入，因为页面是 force-static）。
+ * 避免与 Footer / 法律页漂移。
+ *
+ * 「最后更新」用的是**人工维护**的常量（`CONTENT_LAST_UPDATED`），不是构建时间 ——
+ * 页面是 force-static 的，用 `todayInShanghai()` 只会显示构建那天的日期，
+ * 哪怕文案一个字都没改过（法务页标注假日期属于合规瑕疵）。
+ * 版权年份则由 `todayInShanghai()` 推导（构建期注入，因为页面是 force-static）。
  */
 export default function AboutPage() {
   const year = Number(todayInShanghai().slice(0, 4));
+  // 「数据更新截至」指的是**数据快照**的时间，不是文案更新时间。
+  // 页面是 force-static 的，这个值固化在构建那一刻 —— 而文案本身多久没动，
+  // 由上面那个人工维护的常量说明。
   const snapshotDate = todayInShanghai();
 
   return (
     <div className="mx-auto max-w-3xl p-4 py-8">
       <h1 className="mb-2 text-3xl font-bold">关于本网站</h1>
-      <p className="mb-6 text-sm text-gray-600">最后更新：{snapshotDate}</p>
+      <p className="mb-6 text-sm text-gray-600">最后更新：{CONTENT_LAST_UPDATED}</p>
 
       {/* 项目介绍 */}
       <section className="border-t border-season-border py-5 first:border-t-0">

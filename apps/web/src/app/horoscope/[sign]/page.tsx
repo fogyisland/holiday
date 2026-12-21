@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { HoroscopeCard } from '@/components/horoscope/HoroscopeCard';
 import { ZodiacPicker } from '@/components/horoscope/ZodiacPicker';
 import { fetchHoroscope } from '@/lib/api';
+import { tryLoad } from '@/lib/errors';
+import { UpstreamUnavailable } from '@/components/common/UpstreamUnavailable';
 import { todayInShanghai } from '@/lib/date';
 import { isValidZodiacSign, ZODIAC_SIGNS } from '@/lib/zodiac';
 
@@ -61,8 +63,16 @@ export default async function SignPage({
   }
 
   const today = todayInShanghai();
-  const res = await fetchHoroscope(today, sign).catch(() => null);
-  const item = res?.data[0];
+  // 取数失败分两种：上游挂了 → 渲染降级面板；确实没有这一天的运势 → 404。
+  const res = await tryLoad(fetchHoroscope(today, sign));
+  if (!res) {
+    return (
+      <div className="mx-auto max-w-4xl p-4 py-8">
+        <UpstreamUnavailable />
+      </div>
+    );
+  }
+  const item = res.data[0];
   if (!item) {
     notFound();
   }

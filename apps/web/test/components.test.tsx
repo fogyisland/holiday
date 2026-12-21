@@ -3,7 +3,6 @@ import { render } from '@testing-library/react';
 import { Card } from '../src/components/ui/Card';
 import { Badge } from '../src/components/ui/Badge';
 import { Button } from '../src/components/ui/Button';
-import { Section } from '../src/components/ui/Section';
 
 describe('Card', () => {
   it('renders children', () => {
@@ -61,21 +60,5 @@ describe('Button', () => {
     const { container } = render(<Button type="submit">submit</Button>);
     const btn = container.firstChild as HTMLButtonElement;
     expect(btn.type).toBe('submit');
-  });
-});
-
-describe('Section', () => {
-  it('renders title in h2', () => {
-    const { container } = render(<Section title="Hello">body</Section>);
-    const h2 = container.querySelector('h2');
-    expect(h2?.textContent).toBe('Hello');
-    expect(container.textContent).toContain('body');
-  });
-
-  it('applies custom className', () => {
-    const { container } = render(<Section title="t" className="custom-section">c</Section>);
-    const section = container.querySelector('section');
-    expect(section?.className).toContain('py-8');
-    expect(section?.className).toContain('custom-section');
   });
 });

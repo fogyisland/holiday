@@ -53,7 +53,14 @@ export function CalendarDayCell({
     <button
       type="button"
       onClick={() => onSelect(day.date)}
-      aria-pressed={selected}
+      /*
+        选中态用 `aria-current="date"`，**不要**用 `aria-pressed`。
+        `aria-pressed` 的语义是「可切换的开关按钮」：读屏会把 365 个日期格
+        念成 365 个「按钮，已按下 / 未按下」，而不是「已选中 10 月 1 日」。
+        `aria-current="date"` 表达的正是「当前所在的日期」，与同项目
+        `components/almanac/LaohuangliMonthStrip.tsx` 的用法一致。
+      */
+      aria-current={selected ? 'date' : undefined}
       aria-label={`${day.date} ${day.weekdayZh} 农历${day.lunar.monthZh}${day.lunar.dayZh}${
         day.holidayName ? ` ${day.holidayName}` : ''
       }${day.solarTerm ? ` ${day.solarTerm}` : ''}`}

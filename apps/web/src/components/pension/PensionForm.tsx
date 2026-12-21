@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PensionResultCard } from './PensionResultCard';
 import { SaveRecordButton } from '@/components/auth/SaveRecordButton';
 import { cn } from '@/lib/utils';
@@ -69,7 +69,22 @@ export function PensionForm() {
   const [statutory, setStatutory] = useState<StatutoryRetirement | null>(null);
   const [result, setResult] = useState<PensionResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** 测算结果的错误提示。 */
   const [error, setError] = useState<string | null>(null);
+  /**
+   * 取法定退休年龄失败的提示。
+   *
+   * 早先它和测算错误共用一个 `error`，于是「无法获取法定退休年龄」
+   * 会出现在测算结果的位置上——两件事互不相干，混在一起只会让人以为测算失败。
+   */
+  const [statutoryError, setStatutoryError] = useState<string | null>(null);
+  /**
+   * 用户有没有手动改过退休年月。
+   *
+   * 改过之后，后台推算出来的法定退休年月就**不再回填**：
+   * 否则用户刚填的日期会被无声改回法定值，而且界面上一点提示都没有。
+   */
+  const retirementTouchedRef = useRef(false);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -120,15 +135,19 @@ export function PensionForm() {
       .then((body) => {
         if (cancelled) return;
         setStatutory(body.data);
-        setForm((prev) => ({
-          ...prev,
-          retirementYear: body.data.retirementYear,
-          retirementMonth: body.data.retirementMonth,
-        }));
+        setStatutoryError(null);
+        // 用户手动改过退休年月就别再覆盖——否则用户刚填的日期会被无声改回法定推算值。
+        if (!retirementTouchedRef.current) {
+          setForm((prev) => ({
+            ...prev,
+            retirementYear: body.data.retirementYear,
+            retirementMonth: body.data.retirementMonth,
+          }));
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : '无法获取法定退休年龄');
+        setStatutoryError(err instanceof Error ? err.message : '无法获取法定退休年龄');
       });
     return () => {
       cancelled = true;
@@ -252,7 +271,11 @@ export function PensionForm() {
                   min={1990}
                   max={2100}
                   value={form.retirementYear}
-                  onChange={(e) => set('retirementYear', Number(e.target.value))}
+                  onChange={(e) => {
+                    // 记下用户改过：之后后台取回的法定年月不再回填到这里。
+                    retirementTouchedRef.current = true;
+                    set('retirementYear', Number(e.target.value));
+                  }}
                   className={INPUT_CLASS}
                   aria-label="退休年"
                 />
@@ -261,7 +284,10 @@ export function PensionForm() {
                   min={1}
                   max={12}
                   value={form.retirementMonth}
-                  onChange={(e) => set('retirementMonth', Number(e.target.value))}
+                  onChange={(e) => {
+                    retirementTouchedRef.current = true;
+                    set('retirementMonth', Number(e.target.value));
+                  }}
                   className={INPUT_CLASS}
                   aria-label="退休月"
                 />
@@ -279,6 +305,15 @@ export function PensionForm() {
                 ? `，较原年龄延迟 ${statutory.delayMonths} 个月`
                 : ''}
               ）。{statutory.policyLabel}
+              {retirementTouchedRef.current && '（你已手动改过退休年月，以上法定年月仅作参考）'}
+            </p>
+          )}
+          {statutoryError && (
+            <p
+              role="alert"
+              className="mt-3 rounded border border-holiday-legal/40 px-3 py-2 text-xs text-holiday-legal"
+            >
+              取法定退休年龄失败：{statutoryError}。测算仍可继续，退休年月请手工填写。
             </p>
           )}
         </fieldset>

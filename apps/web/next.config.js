@@ -11,11 +11,16 @@ const nextConfig = {
   // 保持默认输出，`npm run start --workspace @holiday/web` 也能单独调试。
   reactStrictMode: true,
   env: {
-    // 统一端口后，API 与站点同在一个端口：Fastify 是对外入口，
-    // 站点渲染在同一进程内。Next 的服务端取数直接打 API 的原生路由。
-    API_BASE_URL: process.env.API_BASE_URL ?? `http://127.0.0.1:${PORT}`,
-    // sitemap / robots / openGraph 里的绝对 URL 锚点。与 API_BASE_URL 一样在这里
-    // 显式声明并给出兜底，否则忘了配环境变量时会静默生成指向 localhost 的站点地图。
+    // 这里**只**放「构建期就该定死」的值。
+    //
+    // API_BASE_URL 故意**不**在这里：它在服务端是**请求期**才知道的东西
+    // （部署时常改 PORT），一旦被 `env` 段内联进产物，改端口就会让所有
+    // 取数页静默 404。运行时推导见 `src/lib/apiBase.ts`。
+    //
+    // SITE_URL 是 sitemap / robots / openGraph 里的绝对 URL 锚点，
+    // 那些产物本身就是构建期生成的静态资源，所以放在这里是对的。
+    // 但兜底值是本机地址 —— 生产部署**必须**显式配 SITE_URL，
+    // 否则搜索引擎拿到的规范域名会指向 localhost。
     SITE_URL: process.env.SITE_URL ?? `http://localhost:${PORT}`,
   },
   experimental: {

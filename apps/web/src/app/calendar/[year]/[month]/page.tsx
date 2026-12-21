@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { CalendarExplorer } from '@/components/calendar/perpetual/CalendarExplorer';
 import { CalendarToolbar } from '@/components/calendar/perpetual/CalendarToolbar';
 import { fetchCalendar, fetchHolidayRanges } from '@/lib/api';
+import { tryLoad } from '@/lib/errors';
+import { UpstreamUnavailable } from '@/components/common/UpstreamUnavailable';
 import {
   CALENDAR_MAX_YEAR,
   CALENDAR_MIN_YEAR,
@@ -59,8 +61,16 @@ export default async function CalendarMonthPage({
     notFound();
   }
 
-  const res = await fetchCalendar(yearNum, monthNum).catch(() => null);
-  if (!res || res.data.days.length === 0) {
+  // 主数据取不到就渲染降级面板；确实没有数据才 404。
+  const res = await tryLoad(fetchCalendar(yearNum, monthNum));
+  if (!res) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 py-8">
+        <UpstreamUnavailable />
+      </div>
+    );
+  }
+  if (res.data.days.length === 0) {
     notFound();
   }
 
@@ -71,6 +81,9 @@ export default async function CalendarMonthPage({
   const initialDate =
     todayYear === yearNum && todayMonth === monthNum ? today : res.data.days[0]!.date;
 
+  // 法定假期区段是**补充信息**：它取不到时页面主体（月历）仍然可用，
+  // 所以这里允许静默降级为「不显示这一段」。这是全站少数几处合理的
+  // `.catch(() => null)` —— 主数据绝不能这么干。
   const ranges = await fetchHolidayRanges(yearNum).catch(() => null);
 
   return (

@@ -4,26 +4,25 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
+import { fetchCurrentUser } from '@/lib/authClient';
 import type { PublicUser } from '@holiday/shared';
 
 /**
  * 顶栏右侧账号导航：
  * - 未登录：仅显示「登录」「注册」，不展示「后台管理」与「获取 API Key」；
  * - 已登录：显示「用户中心」，管理员额外显示「后台管理」。
+ *
+ * 登录态走 `lib/authClient.ts` 的**单例**读取：顶栏与各工具页的登录引导条
+ * 共用同一个请求，不会重复打接口。
  */
 export function HeaderAccountNav() {
   const [user, setUser] = useState<PublicUser | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/v1/auth/me', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: { user?: PublicUser } } | null) => {
-        if (!cancelled) setUser(body?.data?.user ?? null);
-      })
-      .catch(() => {
-        // 离线或测试环境保持未登录态
-      });
+    void fetchCurrentUser().then((u) => {
+      if (!cancelled) setUser(u);
+    });
     return () => {
       cancelled = true;
     };

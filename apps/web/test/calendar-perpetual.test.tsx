@@ -147,6 +147,24 @@ describe('CalendarDayCell', () => {
     container.querySelector('button')?.click();
     expect(clicked).toBe('2026-10-01');
   });
+
+  it('选中态用 aria-current="date"，不用 aria-pressed', () => {
+    // aria-pressed 的语义是「可切换的开关按钮」：读屏会把 365 个日期格
+    // 念成 365 个「按钮 已按下/未按下」，而不是「已选中 10 月 1 日」。
+    const { container: selectedBox } = render(
+      <CalendarDayCell day={makeDay()} selected onSelect={() => {}} />,
+    );
+    const selectedButton = selectedBox.querySelector('button');
+    expect(selectedButton?.getAttribute('aria-current')).toBe('date');
+    expect(selectedButton?.hasAttribute('aria-pressed')).toBe(false);
+
+    const { container: plainBox } = render(
+      <CalendarDayCell day={makeDay()} selected={false} onSelect={() => {}} />,
+    );
+    const plainButton = plainBox.querySelector('button');
+    expect(plainButton?.hasAttribute('aria-current')).toBe(false);
+    expect(plainButton?.hasAttribute('aria-pressed')).toBe(false);
+  });
 });
 
 describe('CalendarYearGrid', () => {

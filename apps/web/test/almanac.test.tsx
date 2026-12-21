@@ -1,189 +1,170 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { YiJiList } from '../src/components/almanac/YiJiList';
-import { AlmanacPanel } from '../src/components/almanac/AlmanacPanel';
-import { DirectionCompass } from '../src/components/almanac/DirectionCompass';
-import type { Almanac } from '@holiday/shared';
+import { LaohuangliMonthStrip } from '../src/components/almanac/LaohuangliMonthStrip';
+import { LaohuangliNav } from '../src/components/almanac/LaohuangliNav';
+import type { CalendarDay } from '../src/lib/api';
 
-function baseAlmanac(overrides: Partial<Almanac> = {}): Almanac {
+/**
+ * `next/navigation` 的 hook 只能在 App Router 的上下文里调用，测试环境没有这个
+ * 上下文（会抛 invariant）。这里用最小实现替换掉——翻页条只用到 `replace`。
+ */
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+function makeDay(overrides: Partial<CalendarDay> = {}): CalendarDay {
   return {
     date: '2026-10-01',
-    lunarYear: '丙午',
-    lunarMonth: 9,
-    lunarDay: 1,
-    monthZh: '九月',
-    dayZh: '初一',
-    ganzhiYear: '丙午',
-    ganzhiMonth: '甲戌',
-    ganzhiDay: '壬子',
-    yi: ['祭祀', '出行'],
-    ji: ['动土', '嫁娶'],
-    chong: '冲鼠',
-    xingxiu: '心宿',
-    jishen: ['天德'],
-    xiongshen: ['月煞'],
-    caiShen: '正南',
-    xiShen: '东南',
-    fuShen: '东北',
-    pengzu: { gan: '丙不修灶', zhi: '子不问卜' },
+    weekday: 'Thursday',
+    weekdayZh: '星期四',
+    dayType: 'legal',
+    isLegalHoliday: true,
+    isObservedOff: false,
+    isMakeupWork: false,
+    holidayName: '国庆节',
+    payMultiplier: 3,
     source: 'computed',
+    fromDatabase: false,
+    lunar: {
+      date: '2026-10-01',
+      lunarYear: 2026,
+      lunarMonth: 8,
+      lunarDay: 21,
+      isLeapMonth: false,
+      monthZh: '八月',
+      dayZh: '廿一',
+      shengXiao: '马',
+      ganzhiYear: '丙午',
+      ganzhiMonth: '丁酉',
+      ganzhiDay: '戊申',
+      festivals: [],
+      otherFestivals: [],
+    },
+    solarTerm: null,
+    festivals: [],
+    otherFestivals: [],
     ...overrides,
   };
 }
 
-describe('YiJiList', () => {
-  it('renders 宜 and 忌 items using the holiday palette tokens', () => {
+/** 当月日期序列（1 号起）。 */
+function daysOfOctober(count: number): CalendarDay[] {
+  return Array.from({ length: count }, (_, i) =>
+    makeDay({
+      date: `2026-10-${String(i + 1).padStart(2, '0')}`,
+      holidayName: i === 0 ? '国庆节' : null,
+      isLegalHoliday: i === 0,
+      dayType: i === 0 ? 'legal' : 'work',
+      solarTerm: i === 0 ? '寒露' : null,
+    }),
+  );
+}
+
+describe('LaohuangliMonthStrip（本月日历总表）', () => {
+  it('当前日期用 aria-current="date" 标记，其余日期不带', () => {
+    // 与万年历日期格同一套语义：选中/当前用 aria-current，不用 aria-pressed。
     const { container } = render(
-      <YiJiList yi={['祭祀', '出行']} ji={['动土', '嫁娶']} />
+      <LaohuangliMonthStrip
+        year={2026}
+        month={10}
+        days={daysOfOctober(3)}
+        currentDate="2026-10-02"
+      />,
     );
-    const yiLabel = container.querySelector('.text-holiday-yi');
-    const jiLabel = container.querySelector('.text-holiday-ji');
-    expect(yiLabel?.textContent).toBe('宜');
-    expect(jiLabel?.textContent).toBe('忌');
-    expect(container.textContent).toContain('祭祀');
-    expect(container.textContent).toContain('出行');
-    expect(container.textContent).toContain('动土');
-    expect(container.textContent).toContain('嫁娶');
+    const links = Array.from(container.querySelectorAll('a'));
+    expect(links.map((l) => l.getAttribute('aria-current'))).toEqual([null, 'date', null]);
   });
 
-  it('does not hardcode brand-color classes (regression for the brief bug)', () => {
+  it('每个日期都链到自己的黄历页', () => {
     const { container } = render(
-      <YiJiList yi={['祭祀']} ji={['动土']} />
+      <LaohuangliMonthStrip
+        year={2026}
+        month={10}
+        days={daysOfOctober(2)}
+        currentDate="2026-10-01"
+      />,
     );
-    expect(container.innerHTML).not.toMatch(/\btext-green-\d/);
-    expect(container.innerHTML).not.toMatch(/\btext-red-\d/);
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href'));
+    expect(hrefs).toEqual(['/almanac/2026-10-01', '/almanac/2026-10-02']);
   });
 
-  it('falls back to a placeholder when an array is empty', () => {
-    const { container } = render(<YiJiList yi={[]} ji={['动土']} />);
-    expect(container.textContent).toContain('宜');
-    expect(container.textContent).toContain('忌');
-    expect(container.textContent).toContain('动土');
+  it('月首之前按星期补空格（10 月 1 日是周四 → 前面 4 格）', () => {
+    const { container } = render(
+      <LaohuangliMonthStrip
+        year={2026}
+        month={10}
+        days={daysOfOctober(1)}
+        currentDate="2026-10-01"
+      />,
+    );
+    // 第二个 grid-cols-7 才是日期网格；第一个是星期表头。
+    const grids = container.querySelectorAll('.grid-cols-7');
+    const dayGrid = grids[1];
+    const blanks = Array.from(dayGrid?.children ?? []).filter(
+      (cell) => cell.tagName === 'DIV' && cell.textContent === '',
+    );
+    expect(blanks).toHaveLength(4);
+  });
+
+  it('节气与法定假日落在对应日期格里', () => {
+    const { container } = render(
+      <LaohuangliMonthStrip
+        year={2026}
+        month={10}
+        days={daysOfOctober(1)}
+        currentDate="2026-10-01"
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('寒露');
+    expect(text).toContain('国庆节');
   });
 });
 
-describe('DirectionCompass', () => {
-  it('renders all three directions when present', () => {
-    const { container } = render(
-      <DirectionCompass caiShen="正南" xiShen="东南" fuShen="东北" />
+describe('LaohuangliNav（黄历翻页条）', () => {
+  it('给出前一天 / 今天 / 后一天的链接', () => {
+    const { container } = render(<LaohuangliNav date="2026-10-01" today="2026-10-01" />);
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href'));
+    expect(hrefs).toContain('/almanac/2026-09-30');
+    expect(hrefs).toContain('/almanac/2026-10-01');
+    expect(hrefs).toContain('/almanac/2026-10-02');
+  });
+
+  it('跨年时前后一天也算得对', () => {
+    const { container } = render(<LaohuangliNav date="2026-01-01" today="2026-01-01" />);
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href'));
+    expect(hrefs).toContain('/almanac/2025-12-31');
+    expect(hrefs).toContain('/almanac/2026-01-02');
+  });
+
+  it('月份切换指向相邻月份的 1 号', () => {
+    const { container } = render(<LaohuangliNav date="2026-10-15" today="2026-10-15" />);
+    const hrefs = Array.from(container.querySelectorAll('a')).map((l) => l.getAttribute('href'));
+    expect(hrefs).toContain('/almanac/2026-09-01');
+    expect(hrefs).toContain('/almanac/2026-11-01');
+  });
+
+  it('正在看的就是今天时，「今天」按钮高亮', () => {
+    const { container } = render(<LaohuangliNav date="2026-10-01" today="2026-10-01" />);
+    const todayLink = Array.from(container.querySelectorAll('a')).find(
+      (l) => l.textContent === '今天',
     );
-    expect(container.textContent).toContain('正南');
-    expect(container.textContent).toContain('东南');
-    expect(container.textContent).toContain('东北');
+    expect(todayLink?.className).toContain('bg-holiday-legal/10');
   });
 
-  it('replaces null directions with an em-dash placeholder', () => {
-    const { container } = render(
-      <DirectionCompass caiShen={null} xiShen={null} fuShen={null} />
+  it('看的是别的日期时，「今天」按钮不高亮', () => {
+    const { container } = render(<LaohuangliNav date="2026-10-01" today="2026-10-05" />);
+    const todayLink = Array.from(container.querySelectorAll('a')).find(
+      (l) => l.textContent === '今天',
     );
-    expect(container.textContent).not.toContain('null');
-    // 三个区块都渲染，每个区块都有一个粗体数字位（占位或真值）
-    const placeholders = container.querySelectorAll('.font-semibold');
-    expect(placeholders.length).toBe(3);
-    placeholders.forEach((p) => {
-      expect(p.textContent).toBe('—');
-    });
+    expect(todayLink?.className).not.toContain('bg-holiday-legal/10');
   });
 
-  it('mixes present and missing directions without rendering "null"', () => {
-    const { container } = render(
-      <DirectionCompass caiShen="正南" xiShen={null} fuShen="东北" />
-    );
-    expect(container.textContent).toContain('正南');
-    expect(container.textContent).toContain('东北');
-    expect(container.textContent).not.toContain('null');
-  });
-});
-
-describe('AlmanacPanel — nullable fields', () => {
-  it('renders nothing literally "null" when every nullable field is null', () => {
-    // pengzu 走空对象分支——不能给 .gan
-    const almanac = baseAlmanac({
-      lunarYear: null,
-      monthZh: null,
-      dayZh: null,
-      ganzhiYear: null,
-      ganzhiMonth: null,
-      ganzhiDay: null,
-      chong: null,
-      xingxiu: null,
-      jishen: [],
-      xiongshen: [],
-      caiShen: null,
-      xiShen: null,
-      fuShen: null,
-      pengzu: {},
-    });
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).not.toContain('null');
-    // 仍渲染日期行（date 不可空）+ 宜/忌 + 三个占位方位
-    expect(container.textContent).toContain('2026-10-01');
-    expect(container.textContent).toContain('宜');
-    expect(container.textContent).toContain('忌');
-    expect(container.textContent).toContain('祭祀');
-  });
-
-  it('renders the lunar line when only some lunar parts are present', () => {
-    const almanac = baseAlmanac({ lunarYear: null, monthZh: '九月', dayZh: '初一' });
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).toContain('九月初一');
-    expect(container.textContent).not.toContain('null');
-  });
-
-  it('omits the ganzhi line when all ganzhi fields are null', () => {
-    const almanac = baseAlmanac({ ganzhiYear: null, ganzhiMonth: null, ganzhiDay: null });
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).not.toContain('干支');
-    expect(container.textContent).not.toContain('null');
-  });
-
-  it('shows chong + xingxiu when both present, and degrades gracefully when one is missing', () => {
-    const both = baseAlmanac();
-    const { container: c1 } = render(<AlmanacPanel almanac={both} />);
-    expect(c1.textContent).toContain('冲鼠');
-    expect(c1.textContent).toContain('心宿');
-
-    const onlyChong = baseAlmanac({ xingxiu: null });
-    const { container: c2 } = render(<AlmanacPanel almanac={onlyChong} />);
-    expect(c2.textContent).toContain('冲鼠');
-    expect(c2.textContent).not.toContain('null');
-
-    const onlyXingxiu = baseAlmanac({ chong: null });
-    const { container: c3 } = render(<AlmanacPanel almanac={onlyXingxiu} />);
-    expect(c3.textContent).toContain('心宿');
-    expect(c3.textContent).not.toContain('null');
-
-    const neither = baseAlmanac({ chong: null, xingxiu: null });
-    const { container: c4 } = render(<AlmanacPanel almanac={neither} />);
-    expect(c4.textContent).not.toContain('冲煞');
-  });
-});
-
-describe('AlmanacPanel — pengzu union type', () => {
-  it('renders both pengzu lines when the populated variant is present', () => {
-    const almanac = baseAlmanac({
-      pengzu: { gan: '丙不修灶', zhi: '子不问卜' },
-    });
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).toContain('彭祖百忌');
-    expect(container.textContent).toContain('丙不修灶');
-    expect(container.textContent).toContain('子不问卜');
-  });
-
-  it('renders nothing for the 彭祖百忌 section when the empty variant is present', () => {
-    const almanac = baseAlmanac({ pengzu: {} });
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).not.toContain('彭祖百忌');
-    expect(container.textContent).not.toContain('null');
-  });
-
-  it('tolerates one pengzu field being empty even when the other is present', () => {
-    // TypeScript 不会让你在非空字符串之外传入其他值——但运行时数据可能不规范。
-    const almanac = baseAlmanac({
-      pengzu: { gan: '丙不修灶', zhi: '' },
-    } as Almanac);
-    const { container } = render(<AlmanacPanel almanac={almanac} />);
-    expect(container.textContent).toContain('彭祖百忌');
-    expect(container.textContent).toContain('丙不修灶');
+  it('给出可直接跳到某一天的日期选择器', () => {
+    const { container } = render(<LaohuangliNav date="2026-10-01" today="2026-10-01" />);
+    const picker = container.querySelector('input[type="date"]');
+    expect(picker?.getAttribute('aria-label')).toBe('选择日期');
+    expect((picker as HTMLInputElement).value).toBe('2026-10-01');
   });
 });

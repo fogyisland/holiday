@@ -1,8 +1,10 @@
 'use client';
 
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
+import { SaveRecordButton } from '@/components/auth/SaveRecordButton';
+import { fetchCurrentUser } from '@/lib/authClient';
 
 /**
  * 高中选科推荐界面。
@@ -150,6 +152,23 @@ export function SubjectSelector() {
   const [baziOpen, setBaziOpen] = useState(false);
   const [birthDate, setBirthDate] = useState('');
   const [birthHour, setBirthHour] = useState('');
+  /** 登录态：只有登录用户才给「保存到个人中心」的按钮。 */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  // 登录态只影响是否给保存按钮，读一次就够（与顶栏、登录引导条共用同一个请求）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) setSignedIn(user !== null);
+      })
+      .catch(() => {
+        if (!cancelled) setSignedIn(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const setCell = useCallback(
     (subjectId: SubjectId, examIndex: number, patch: Partial<ExamCell>) => {
@@ -170,22 +189,25 @@ export function SubjectSelector() {
   }, []);
 
   const removeExam = useCallback(() => {
-    setExamCount((count) => {
-      const next = Math.max(1, count - 1);
-      // 把被删掉那一列的值清掉，避免下次加回来时残留旧数据
-      setCells((prev) => {
-        const updated: Record<string, ExamCell[]> = {};
-        for (const subject of SUBJECTS) {
-          const row = [...(prev[subject.id] ?? [])];
-          while (row.length < 6) row.push({ score: '', rank: '' });
-          row[next - 1] = { score: '', rank: '' };
-          updated[subject.id] = row;
-        }
-        return updated;
-      });
-      return next;
+    // updater 必须是**纯函数**：React 19 的 StrictMode 会调用两次 updater
+    // 来暴露不纯逻辑，在里面 setCells 会触发「渲染期更新」警告并可能与
+    // 另一次更新打架。所以先把新的场次数算出来，再依次设置两个 state。
+    const next = Math.max(1, examCount - 1);
+    setExamCount(next);
+    // 把被删掉那一列的值清掉，避免下次加回来时残留旧数据。
+    // 被删掉的是**最后一列**（下标 examCount - 1），不是还留着的那一列。
+    const removedIndex = examCount - 1;
+    setCells((prev) => {
+      const updated: Record<string, ExamCell[]> = {};
+      for (const subject of SUBJECTS) {
+        const row = [...(prev[subject.id] ?? [])];
+        while (row.length < 6) row.push({ score: '', rank: '' });
+        row[removedIndex] = { score: '', rank: '' };
+        updated[subject.id] = row;
+      }
+      return updated;
     });
-  }, []);
+  }, [examCount]);
 
   const toggleTarget = useCallback((id: string) => {
     setTargets((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
@@ -467,6 +489,28 @@ export function SubjectSelector() {
             >
               八卦选科
             </button>
+          </div>
+
+          <div className="mt-3">
+            {signedIn ? (
+              <SaveRecordButton
+                kind="subjects"
+                title={`选科推荐 ${mode}（${mode === '3+1+2' ? `首选${subjectName(firstChoice)}` : '六选三'}）`}
+                input={{ mode, firstChoice, rankStrategy, defaultCount, targets, cells }}
+                result={
+                  result
+                    ? {
+                        best: result.combinations[0]?.label ?? null,
+                        combinations: result.combinations.map((c) => c.label),
+                      }
+                    : null
+                }
+              />
+            ) : signedIn === false ? (
+              <p className="text-xs text-gray-600">
+                登录后可把选科推荐与成绩记录保存到个人中心。
+              </p>
+            ) : null}
           </div>
 
           {baziOpen && (

@@ -37,7 +37,15 @@ const INPUT_CLASS = cn(
 );
 
 export function DataScrapingPanel() {
-  const [apiKey, setApiKey] = useState('');
+  /*
+    `null` 表示「还没从 localStorage 读出来」，与「读出来了、确实没配 Key」
+    是两种状态，必须分开：
+    - 读到之前就发请求 → 拿空 Key 打后台接口 → 管理员先看到一条红色 401，
+      等 Key 到位后 effect 重跑又自己消失，像出了故障；
+    - 真的没配 Key → 401 是**该看**的反馈，提示先去填 Key。
+    所以用 `null` 而不是 `''` 来表达「未知」。
+  */
+  const [apiKey, setApiKey] = useState<string | null>(null);
   const [status, setStatus] = useState<YearStatus[]>([]);
   const [proxyHosts, setProxyHosts] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,11 +58,14 @@ export function DataScrapingPanel() {
   const [importUrl, setImportUrl] = useState('');
 
   useEffect(() => {
+    // localStorage 只存在于浏览器；SSR 阶段不碰它，首屏一律是 `null`，
+    // 服务端与客户端渲染出同一个空输入框，不会出现 hydration 不一致。
     setApiKey(window.localStorage.getItem(KEY_STORAGE) ?? '');
   }, []);
 
   const headers = useCallback((): Record<string, string> => {
     const base: Record<string, string> = { 'Content-Type': 'application/json' };
+    // `null` 时不带 Key 头——这个状态下也不会发出请求（见下面的 effect）。
     if (apiKey) base['X-API-Key'] = apiKey;
     return base;
   }, [apiKey]);
@@ -80,13 +91,18 @@ export function DataScrapingPanel() {
   }, [headers]);
 
   useEffect(() => {
+    // 等 Key 从 localStorage 读出来再发第一次请求：早一步就是拿空 Key
+    // 打后台接口，换来的只是一条转瞬即逝的 401 报错。
+    if (apiKey === null) return;
     void loadStatus();
-  }, [loadStatus]);
+  }, [apiKey, loadStatus]);
 
-  // 代理白名单由服务端配置，公开读出来方便运维核对。
+  // 代理白名单由服务端配置，需要管理员权限才能读（运维端点，不是公开数据）。
+  // 同源请求会自动带上会话 Cookie，所以不需要（也不该）把 API Key 拼进来 ——
+  // 依赖数组里放 `headers` 会导致管理员每敲一个字符就重发一次请求。
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/v1/proxy/hosts')
+    fetch('/api/v1/proxy/hosts', { cache: 'no-store' })
       .then((res) => res.json())
       .then((body: { data?: { hosts?: string[] } }) => {
         if (!cancelled && body.data?.hosts) setProxyHosts(body.data.hosts);
@@ -174,7 +190,7 @@ export function DataScrapingPanel() {
             <span className="mb-1 block font-medium">API Key</span>
             <input
               type="password"
-              value={apiKey}
+              value={apiKey ?? ''}
               onChange={(e) => {
                 setApiKey(e.target.value);
                 window.localStorage.setItem(KEY_STORAGE, e.target.value);

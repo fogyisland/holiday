@@ -87,6 +87,13 @@ function buildFallbackDays(startDate: string, endDate: string): Day[] {
 const MAX_BASE_SALARY = 10_000_000;
 
 /**
+ * 服务端一次最多接受的天数（`/api/v1/days` 与 `/api/v1/pay/calculate` 都是 366）。
+ *
+ * 超了服务端会回 400，界面上却只能看到一句没头没尾的「范围必须在 1-366 天」。
+ */
+const MAX_RANGE_DAYS = 366;
+
+/**
  * 薪酬计算表单（客户端组件）。
  *
  * 选择开始日期与结束日期后，会自动列出区间内的全部日期（优先取 `/api/v1/days` 含法定假日与调休），
@@ -94,7 +101,17 @@ const MAX_BASE_SALARY = 10_000_000;
  */
 export function PayForm({ initial }: PayFormProps) {
   const [period, setPeriod] = useState<Period>(initial.period ?? 'monthly');
-  const [baseSalary, setBaseSalary] = useState<number>(initial.baseSalary ?? 10000);
+  /**
+   * 基础薪资的**原始输入字符串**。
+   *
+   * 早先这里存的是数字：清空输入框时被强制置 0，而受控值又会把 0 显示出来，
+   * 于是用户根本没法「先清空再输入」——每次按退格都会跳回 "0"。
+   * 改成存原始字符串后，空就是空（表示「还没输入」），
+   * 数值校验挪到提交时再做。
+   */
+  const [baseSalaryInput, setBaseSalaryInput] = useState<string>(
+    String(initial.baseSalary ?? 10000),
+  );
   const [startDate, setStartDate] = useState<string>(initial.startDate);
   const [endDate, setEndDate] = useState<string>(initial.endDate);
   const [rangeDays, setRangeDays] = useState<Day[]>(() =>
@@ -116,10 +133,36 @@ export function PayForm({ initial }: PayFormProps) {
 
   const prefix = PERIODS.find((p) => p.value === period)?.prefix ?? '¥';
 
+  /** 提交用的基础薪资数值（输入非法时是 NaN，提交时会报错拦住）。 */
+  const baseSalary = useMemo(() => {
+    const parsed = Number(baseSalaryInput);
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+  }, [baseSalaryInput]);
+
+  /** 当前日期区间的天数（含首尾）。 */
+  const rangeDayCount = useMemo(() => {
+    if (!startDate || !endDate || endDate < startDate) return 0;
+    const from = Date.parse(`${startDate}T00:00:00Z`);
+    const to = Date.parse(`${endDate}T00:00:00Z`);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+    return Math.round((to - from) / 86_400_000) + 1;
+  }, [startDate, endDate]);
+
+  /** 区间超过服务端上限：先在前端拦下来，别等点「计算」才回一句 400。 */
+  const rangeTooLong = rangeDayCount > MAX_RANGE_DAYS;
+
   // 选择开始/结束日期时自动列出日期清单，并默认全部勾选上班。
   useEffect(() => {
     if (!startDate || !endDate || endDate < startDate) {
       setRangeDays([]);
+      setLoadingDays(false);
+      return;
+    }
+    // 跨度超限：直接说清楚，别再发请求（服务端只会回 400）。
+    if (rangeTooLong) {
+      setRangeDays([]);
+      setUncheckedDates(new Set());
+      setLoadingDays(false);
       return;
     }
     const fallback = buildFallbackDays(startDate, endDate);
@@ -127,17 +170,38 @@ export function PayForm({ initial }: PayFormProps) {
     setUncheckedDates(new Set());
 
     let cancelled = false;
+    /** 服务端明确拒绝（而不是连不上）——两者的提示要分开说。 */
+    let serverRejected = false;
     setLoadingDays(true);
     fetch(`/api/v1/days?from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(endDate)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: Day[] } | null) => {
+      .then(async (res) => {
+        if (!res.ok) {
+          // 服务端拒绝了（比如区间超限）：明确提示，
+          // 不能静默留着兜底日期——那是一份没有法定假日标记的假数据。
+          serverRejected = true;
+          const body = (await res.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          const detail = body?.error?.message ?? `HTTP ${res.status}`;
+          throw new Error(`读取法定假日数据失败：${detail}`);
+        }
+        return (await res.json()) as { data?: Day[] };
+      })
+      .then((body: { data?: Day[] }) => {
         if (cancelled) return;
         if (body?.data && Array.isArray(body.data) && body.data.length > 0) {
           setRangeDays(body.data);
         }
       })
-      .catch(() => {
-        // 网络不可用或测试环境无 API 时保留兜底列表
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const reason =
+          serverRejected && err instanceof Error
+            ? err.message
+            : '读取法定假日数据失败（连不上服务端）';
+        setError(
+          `${reason}；当前显示的是按星期几推算的兜底日期（没有法定假日标记），结果请自行核对。`,
+        );
       })
       .finally(() => {
         if (!cancelled) setLoadingDays(false);
@@ -146,7 +210,7 @@ export function PayForm({ initial }: PayFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, rangeTooLong]);
 
   // 任一影响计算的输入变化后，旧结果就不能再当作当前输入的结果。
   // 这里不做「直接清空」：取消勾选上班日仍应能重算已提交的区间。
@@ -237,6 +301,12 @@ export function PayForm({ initial }: PayFormProps) {
       setResult(null);
       return;
     }
+    // 服务端一次最多算 366 天；这里先拦下来，别让用户点完按钮只得到一句 400。
+    if (rangeTooLong) {
+      setError(`日期区间 ${rangeDayCount} 天，超过 ${MAX_RANGE_DAYS} 天的上限，请缩小范围`);
+      setResult(null);
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -263,7 +333,7 @@ export function PayForm({ initial }: PayFormProps) {
 
   function onReset(): void {
     setPeriod('monthly');
-    setBaseSalary(10000);
+    setBaseSalaryInput(String(initial.baseSalary ?? 10000));
     setStartDate(initial.startDate);
     setEndDate(initial.endDate);
     setUncheckedDates(new Set());
@@ -273,13 +343,9 @@ export function PayForm({ initial }: PayFormProps) {
   }
 
   function onSalaryChange(e: React.ChangeEvent<HTMLInputElement>): void {
-    const raw = e.target.value;
-    if (raw === '') {
-      setBaseSalary(0);
-      return;
-    }
-    const n = Number(raw);
-    setBaseSalary(Number.isFinite(n) ? Math.max(0, n) : 0);
+    // 只存**原始字符串**：清空输入框时不能立刻被写回 "0"，
+    // 否则用户没法「先清空再输入」。数值校验挪到提交时做。
+    setBaseSalaryInput(e.target.value);
   }
 
   return (
@@ -318,7 +384,7 @@ export function PayForm({ initial }: PayFormProps) {
               type="number"
               min={0}
               step="0.01"
-              value={Number.isFinite(baseSalary) ? baseSalary : ''}
+              value={baseSalaryInput}
               onChange={onSalaryChange}
               className={INPUT_CLASS}
             />
@@ -350,6 +416,12 @@ export function PayForm({ initial }: PayFormProps) {
               />
             </div>
           </div>
+
+          {rangeTooLong && (
+            <p role="alert" className="rounded border border-holiday-legal/40 p-3 text-sm text-holiday-legal">
+              日期区间 {rangeDayCount} 天，超过 {MAX_RANGE_DAYS} 天的上限，请缩小范围后再计算。
+            </p>
+          )}
 
           {rangeDays.length > 0 && (
             <div className="rounded-lg border border-season-border bg-season-bg/50 p-3">
@@ -430,7 +502,12 @@ export function PayForm({ initial }: PayFormProps) {
           )}
 
           <div className="flex items-center gap-4">
-            <Button type="button" onClick={onSubmit} disabled={submitting} aria-busy={submitting}>
+            <Button
+              type="button"
+              onClick={onSubmit}
+              disabled={submitting || rangeTooLong}
+              aria-busy={submitting}
+            >
               {submitting ? '计算中…' : '计算'}
             </Button>
             <button
@@ -465,7 +542,7 @@ export function PayForm({ initial }: PayFormProps) {
                 title={`薪酬测算 ${submittedInput?.startDate ?? startDate} ~ ${submittedInput?.endDate ?? endDate}（${filteredResult.summary.totalPay.toFixed(2)} 元）`}
                 input={{
                   period: submittedInput?.salaryPeriod ?? period,
-                  baseSalary: submittedInput?.baseSalary ?? baseSalary,
+                  baseSalary: submittedInput?.baseSalary ?? (Number.isFinite(baseSalary) ? baseSalary : 0),
                   startDate: submittedInput?.startDate ?? startDate,
                   endDate: submittedInput?.endDate ?? endDate,
                   uncheckedDates: Array.from(uncheckedDates),

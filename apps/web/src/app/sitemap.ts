@@ -124,12 +124,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8,
     },
     {
-      url: `${BASE_URL}/scraping`,
-      lastModified,
-      changeFrequency: 'weekly',
-      priority: 0.4,
-    },
-    {
+      // 注意：**不要**把 `/scraping`（后台数据抓取页）放进 sitemap。
+      // 它是 302 跳到 `/admin`，而 `/admin` 未登录时只渲染登录框——
+      // 收进 sitemap 等于让搜索引擎把「后台登录页」当作 `/scraping` 的内容收录。
       url: `${BASE_URL}/contact`,
       lastModified,
       changeFrequency: 'yearly',

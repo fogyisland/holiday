@@ -87,44 +87,83 @@ export async function peekValidDbToken(
   return record;
 }
 
-const credentialCache = new WeakMap<
-  FastifyRequest,
-  { keyed: boolean; bucket: string; rateLimit: number }
->();
+/**
+ * 各类限流桶认可哪些数据库 Token 种类。
+ *
+ * - `mcp`：只有 MCP 专用 Token（或通用 Token）算「带 Key」。
+ *   一张只用于 MCP 的 Token 不该在 API 路由上顺带拿到高配额。
+ * - `api`：只有 API Token（或通用 Token）算。
+ * - `site`：页面是公开的，任何一张有效 Token 都算带 Key（页面限流很宽松）。
+ */
+export function tokenKindsFor(klass: 'api' | 'mcp' | 'site'): readonly TokenKind[] {
+  switch (klass) {
+    case 'mcp':
+      return ['mcp', 'both'];
+    case 'api':
+      return ['api', 'both'];
+    case 'site':
+      return ['api', 'mcp', 'both'];
+  }
+}
+
+/**
+ * 凭证探测结果（缓存）。
+ *
+ * 缓存的是**凭证本身**，不是「算不算 keyed」——因为「算不算 keyed」取决于
+ * 当前路径允许哪些 Token 种类，而同一个请求会被限流器与响应头钩子各问一次，
+ * 两次的 allowedKinds 可能不同。缓存凭证、每次现算，才能避免「先算的那个
+ * 把后算的那个的结果覆盖掉」。
+ */
+interface CredentialProbe {
+  /** 原始 Token 文本（请求头或 Bearer）。 */
+  raw: string | null;
+  /** 是否命中环境变量 `API_KEYS`。 */
+  isEnvKey: boolean;
+  /** 命中的数据库 Token 记录。 */
+  dbToken: { id: string; kind: TokenKind; rateLimit: number } | null;
+}
+
+const credentialCache = new WeakMap<FastifyRequest, CredentialProbe>();
 
 /**
  * 统一的凭证识别：env API_KEYS 或数据库签发 Token 都算「带 Key」请求。
  * 结果缓存在请求对象上，避免同一请求在限流、响应头、鉴权里重复查库。
+ *
+ * `allowedKinds` 决定「哪些种类的数据库 Token 在这条路径上算带 Key」。
+ * 它**只影响限流分桶**，不构成任何授权——真正的授权在各路由里单独判断。
+ * 之所以要按路径区分：一张 `mcp` 用途的 Token 不应该顺带拿到 API 路由的
+ * 高配额，反之亦然。
  */
 export async function resolveCredential(
   req: FastifyRequest,
   db: DataStore,
   keys: readonly ApiKeyRecord[],
+  allowedKinds: readonly TokenKind[] = ['api', 'both'],
 ): Promise<{ keyed: boolean; bucket: string; rateLimit: number }> {
-  const cached = credentialCache.get(req);
-  if (cached) return cached;
-  const raw = readApiKey(req);
-  if (raw) {
-    const envKey = keys.find((record) => record.key === raw);
-    if (envKey) {
-      const result = { keyed: true, bucket: `key:${raw}`, rateLimit: 0 };
-      credentialCache.set(req, result);
-      return result;
-    }
-    const dbToken = await peekValidDbToken(req, db, ['api', 'both']);
-    if (dbToken) {
-      const result = {
-        keyed: true,
-        bucket: `token:${dbToken.id}`,
-        rateLimit: dbToken.rateLimit,
-      };
-      credentialCache.set(req, result);
-      return result;
-    }
+  let probe = credentialCache.get(req);
+  if (!probe) {
+    const raw = readApiKey(req);
+    const isEnvKey = raw !== null && keys.some((record) => record.key === raw);
+    const record = raw && !isEnvKey ? await peekValidDbToken(req, db) : null;
+    probe = {
+      raw,
+      isEnvKey,
+      dbToken: record ? { id: record.id, kind: record.kind, rateLimit: record.rateLimit } : null,
+    };
+    credentialCache.set(req, probe);
   }
-  const result = { keyed: false, bucket: `ip:${req.ip}`, rateLimit: 0 };
-  credentialCache.set(req, result);
-  return result;
+
+  if (probe.isEnvKey && probe.raw) {
+    return { keyed: true, bucket: `key:${probe.raw}`, rateLimit: 0 };
+  }
+  if (probe.dbToken && allowedKinds.includes(probe.dbToken.kind)) {
+    return {
+      keyed: true,
+      bucket: `token:${probe.dbToken.id}`,
+      rateLimit: probe.dbToken.rateLimit,
+    };
+  }
+  return { keyed: false, bucket: `ip:${req.ip}`, rateLimit: 0 };
 }
 
 /** 校验请求携带的数据库签发 Token（可按 kind 限制）。 */

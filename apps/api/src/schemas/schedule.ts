@@ -27,14 +27,25 @@ export const shiftSchema = z.object({
   end: z.string().regex(/^\d{2}:\d{2}$/, '时间格式应为 HH:mm'),
 });
 
+/**
+ * 一天的用人需求。
+ *
+ * `needs` 的键数必须设上限：它是 `z.record`，过去**键数不限**，
+ * 一个请求塞 5 万个班次键就能把排班算法拖垮。
+ * 真实场景一个班次撑死十几个。
+ */
+const MAX_NEEDS_KEYS = 20;
+
 export const dayRequirementSchema = z.object({
   date: isoDate,
-  needs: z.record(z.string(), z.number().int().min(0).max(100)),
+  needs: z
+    .record(z.string(), z.number().int().min(0).max(100))
+    .refine((obj) => Object.keys(obj).length <= MAX_NEEDS_KEYS, `单个需求的班次最多 ${MAX_NEEDS_KEYS} 项`),
 });
 
 export const scheduleInputSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, '月份格式应为 YYYY-MM'),
-  staff: z.array(staffMemberSchema).min(1, '至少需要一位员工').max(500),
+  staff: z.array(staffMemberSchema).min(1, '至少需要一位员工').max(200),
   shifts: z.array(shiftSchema).min(1, '至少需要一个班次').max(10),
   requirements: z.array(dayRequirementSchema).max(40).optional(),
   constraints: z

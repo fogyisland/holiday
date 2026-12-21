@@ -4,12 +4,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
+import { fetchCurrentUser } from '@/lib/authClient';
 import type { PublicUser } from '@holiday/shared';
 
 /**
  * 轻量登录引导条：
  * - 未登录时提示「登录后可保存查询记录，并申请 MCP / API Token」，提供直达登录与注册按钮；
  * - 已登录时显示当前账号与「用户中心」入口。
+ *
+ * 登录态走 `lib/authClient.ts` 的**单例**读取：与顶栏共用同一个请求，
+ * 不会在一个页面上打两次 `/api/v1/auth/me`。
  */
 export function LoginPromptBanner({ feature = '保存查询记录' }: { feature?: string }) {
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -17,13 +21,9 @@ export function LoginPromptBanner({ feature = '保存查询记录' }: { feature?
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/v1/auth/me', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: { user?: PublicUser } } | null) => {
-        if (!cancelled) setUser(body?.data?.user ?? null);
-      })
-      .catch(() => {
-        // 离线或测试环境静默降级为未登录态
+    void fetchCurrentUser()
+      .then((u) => {
+        if (!cancelled) setUser(u);
       })
       .finally(() => {
         if (!cancelled) setChecked(true);

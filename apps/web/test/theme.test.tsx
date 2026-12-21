@@ -109,9 +109,10 @@ describe('表面色接入节气 token', () => {
     for (const token of ['bg-holiday-legal/10', 'bg-holiday-rest/15', 'bg-holiday-work']) {
       expect(badge).toContain(token);
     }
-    const yiji = readFileSync(join(SRC, 'components/almanac/YiJiList.tsx'), 'utf8');
-    expect(yiji).toContain('text-holiday-yi');
-    expect(yiji).toContain('text-holiday-ji');
+    // 老黄历版面是在用的组件（旧的 AlmanacPanel/YiJiList 已作为死代码删除）。
+    const laohuangli = readFileSync(join(SRC, 'components/almanac/Laohuangli.tsx'), 'utf8');
+    expect(laohuangli).toContain('text-holiday-yi');
+    expect(laohuangli).toContain('text-holiday-ji');
   });
 });
 
@@ -126,11 +127,11 @@ describe('可访问性', () => {
   it('所有交互组件都引入了统一的 FOCUS_RING', () => {
     const interactive = [
       'components/ui/Button.tsx',
-      'components/ui/Tabs.tsx',
       'components/ui/DatePicker.tsx',
       'components/horoscope/ZodiacPicker.tsx',
       'components/layout/Header.tsx',
       'components/calculator/PayForm.tsx',
+      'components/calendar/perpetual/CalendarDayCell.tsx',
       'app/holidays/page.tsx',
       'app/calculator/page.tsx',
     ];

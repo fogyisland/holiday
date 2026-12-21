@@ -23,8 +23,12 @@ import type {
   PensionBase,
   UserSavedRecord,
   ZodiacSign,
+  SessionInfo,
+  UserQuery,
+  AuditQuery,
 } from '@holiday/shared';
 import { DEFAULT_SYSTEM_SETTINGS } from '@holiday/shared';
+import { sessionKey } from './sessionKey.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -215,6 +219,27 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
 
     /* ---------- Days ---------- */
     /** 在单个 MySQL 事务中执行多项写入，失败自动回滚。 */
+    /**
+     * **抢占**系统初始化权：把 `system.initialized` 从 false 改成 true，
+     * 只有一个调用者能成功（返回 true 表示抢到了）。
+     *
+     * 与 SQLite 版同构：`INSERT IGNORE` 先确保行存在，
+     * 再用条件 UPDATE 抢锁（并发时只有一个的 `affectedRows` 为 1）。
+     */
+    async claimInitialization(updatedBy: string): Promise<boolean> {
+      await q(
+        `INSERT IGNORE INTO system_settings (\`key\`, value, updated_by, updated_at)
+         VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
+        ['system.initialized', JSON.stringify(false), updatedBy],
+      );
+      const rows = await q<Array<{ affectedRows?: number }>>(
+        `UPDATE system_settings
+            SET value = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE \`key\` = ? AND (value IS NULL OR value != ?)`,
+        [JSON.stringify(true), updatedBy, 'system.initialized', JSON.stringify(true)],
+      );
+      return Number(rows[0]?.affectedRows ?? 0) > 0;
+    },
     async transaction<T>(fn: () => Promise<T>): Promise<T> {
       // 嵌套事务：直接复用外层连接，避免隐式提交破坏原子性。
       if (txContext.getStore()) {
@@ -693,6 +718,58 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
         createdAt: toIsoString(r.created_at), lastLoginAt: toNullableIsoString(r.last_login_at),
       }));
     },
+    /** 带筛选与分页的用户列表（后台「用户管理」用）。 */
+    async searchUsers(filter: UserQuery): Promise<{ users: PublicUser[]; total: number }> {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (filter.q) {
+        where.push('(username LIKE ? OR email LIKE ?)');
+        const like = `%${filter.q}%`;
+        params.push(like, like);
+      }
+      if (filter.role) {
+        where.push('role = ?');
+        params.push(filter.role);
+      }
+      if (filter.status) {
+        where.push('status = ?');
+        params.push(filter.status);
+      }
+      const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
+      const countRows = await q<Array<{ count: number }>>(
+        `SELECT COUNT(*) AS count FROM users${clause}`,
+        params,
+      );
+      const rows = await q<Array<Record<string, unknown>>>(
+        `SELECT id, username, email, role, status, created_at, last_login_at
+           FROM users${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, filter.limit ?? 50, filter.offset ?? 0],
+      );
+      return {
+        total: Number(countRows[0]?.count ?? 0),
+        users: rows.map((r) => ({
+          id: String(r.id), username: String(r.username), email: String(r.email),
+          role: r.role as UserRole, status: r.status as UserStatus,
+          createdAt: toIsoString(r.created_at), lastLoginAt: toNullableIsoString(r.last_login_at),
+        })),
+      };
+    },
+    /** 活跃会话列表（后台「会话管理」用）。 */
+    async listActiveSessions(): Promise<SessionInfo[]> {
+      const rows = await q<Array<Record<string, unknown>>>(
+        `SELECT s.token, s.user_id, s.created_at, s.expires_at, u.username, u.email
+           FROM sessions s LEFT JOIN users u ON u.id = s.user_id
+          ORDER BY s.created_at DESC`,
+      );
+      return rows.map((r) => ({
+        id: String(r.token).slice(0, 12),
+        userId: String(r.user_id),
+        username: (r.username as string | null) ?? null,
+        email: (r.email as string | null) ?? null,
+        createdAt: toIsoString(r.created_at),
+        expiresAt: toIsoString(r.expires_at),
+      }));
+    },
     async countUsers(): Promise<number> {
       const rows = await q<Array<{ count: number }>>('SELECT COUNT(*) AS count FROM users');
       return Number(rows[0]?.count ?? 0);
@@ -705,6 +782,10 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
     },
     async setUserRole(id: string, role: UserRole): Promise<void> {
       await q('UPDATE users SET role = ? WHERE id = ?', [role, id]);
+    },
+    /** 修改密码。调用方负责在改完后吊销该用户的全部会话。 */
+    async setUserPassword(id: string, passwordHash: string): Promise<void> {
+      await q('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, id]);
     },
     async getUserById(id: string): Promise<UserRecord | null> {
       const rows = await q<Array<Record<string, unknown>>>(
@@ -725,8 +806,9 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
       };
     },
     async createSession(token: string, userId: string, expiresAt: string): Promise<void> {
+      // 存哈希而不是原始令牌：数据库泄露不等于会话可用（见 sessionKey.ts）。
       await q(`INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`, [
-        token,
+        sessionKey(token),
         userId,
         toMysqlDatetime(expiresAt),
       ]);
@@ -734,7 +816,7 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
     async getSession(token: string): Promise<SessionRecord | null> {
       const rows = await q<Array<Record<string, unknown>>>(
         `SELECT * FROM sessions WHERE token = ? LIMIT 1`,
-        [token],
+        [sessionKey(token)],
       );
       const r = rows[0];
       if (!r) return null;
@@ -747,7 +829,15 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
     },
 
     async deleteSession(token: string): Promise<void> {
-      await q('DELETE FROM sessions WHERE token = ?', [token]);
+      await q('DELETE FROM sessions WHERE token = ?', [sessionKey(token)]);
+    },
+    /** 吊销某个用户的**全部**会话（改密码、禁用账号、发现被盗时用）。 */
+    async deleteSessionsByUser(userId: string): Promise<void> {
+      await q('DELETE FROM sessions WHERE user_id = ?', [userId]);
+    },
+    /** 按令牌哈希的前缀删除会话（后台「会话管理」吊销单个会话）。 */
+    async deleteSessionsByPrefix(prefix: string): Promise<void> {
+      await q('DELETE FROM sessions WHERE token LIKE ?', [`${prefix}%`]);
     },
     async purgeExpiredSessions(): Promise<void> {
       await q('DELETE FROM sessions WHERE expires_at <= ?', [toMysqlDatetime(new Date())]);
@@ -924,6 +1014,14 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
         initialized: Boolean(map.get('system.initialized') ?? DEFAULT_SYSTEM_SETTINGS.initialized),
         siteName: String(map.get('site.name') ?? DEFAULT_SYSTEM_SETTINGS.siteName),
         siteDescription: String(map.get('site.description') ?? DEFAULT_SYSTEM_SETTINGS.siteDescription),
+        maintenanceMode:
+          typeof map.get('site.maintenanceMode') === 'boolean'
+            ? (map.get('site.maintenanceMode') as boolean)
+            : DEFAULT_SYSTEM_SETTINGS.maintenanceMode,
+        maintenanceNotice: String(
+          map.get('site.maintenanceNotice') ?? DEFAULT_SYSTEM_SETTINGS.maintenanceNotice,
+        ),
+        footerNote: String(map.get('site.footerNote') ?? DEFAULT_SYSTEM_SETTINGS.footerNote),
         allowRegistration: Boolean(
           map.get('auth.allowRegistration') ?? DEFAULT_SYSTEM_SETTINGS.allowRegistration,
         ),
@@ -952,7 +1050,10 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
     async saveSystemSettings(patch: Partial<SystemSettings>, updatedBy: string | null): Promise<SystemSettings> {
       const mapping: Array<[keyof SystemSettings, string]> = [
         ['initialized', 'system.initialized'], ['siteName', 'site.name'],
-        ['siteDescription', 'site.description'], ['allowRegistration', 'auth.allowRegistration'],
+        ['siteDescription', 'site.description'],
+        ['maintenanceMode', 'site.maintenanceMode'],
+        ['maintenanceNotice', 'site.maintenanceNotice'],
+        ['footerNote', 'site.footerNote'], ['allowRegistration', 'auth.allowRegistration'],
         ['requireTokenForMcp', 'auth.requireTokenForMcp'], ['anonymousRateLimit', 'rateLimit.anonymous'],
         ['keyedRateLimit', 'rateLimit.keyed'], ['proxyAllowHosts', 'scraping.proxyAllowHosts'],
         ['govCnEnabled', 'scraping.govCnEnabled'], ['defaultYears', 'scraping.defaultYears'],
@@ -986,6 +1087,50 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
         detail: (r.detail as string | null) ?? null,
         createdAt: toIsoString(r.created_at),
       }));
+    },
+    /** 带筛选与分页的审计日志（后台「操作日志」用）。 */
+    async searchAuditLogs(filter: AuditQuery): Promise<{ logs: AuditLog[]; total: number }> {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (filter.action) {
+        where.push('action = ?');
+        params.push(filter.action);
+      }
+      if (filter.actor) {
+        where.push('(actor_name LIKE ? OR actor_id LIKE ?)');
+        const like = `%${filter.actor}%`;
+        params.push(like, like);
+      }
+      if (filter.from) {
+        where.push('created_at >= ?');
+        params.push(toMysqlDatetime(filter.from));
+      }
+      if (filter.to) {
+        where.push('created_at <= ?');
+        params.push(toMysqlDatetime(filter.to));
+      }
+      const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
+      const countRows = await q<Array<{ count: number }>>(
+        `SELECT COUNT(*) AS count FROM audit_logs${clause}`,
+        params,
+      );
+      const rows = await q<Array<Record<string, unknown>>>(
+        `SELECT * FROM audit_logs${clause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, filter.limit ?? 50, filter.offset ?? 0],
+      );
+      return {
+        total: Number(countRows[0]?.count ?? 0),
+        logs: rows.map((r) => ({
+          id: String(r.id),
+          actorId: (r.actor_id as string | null) ?? null,
+          actorName: (r.actor_name as string | null) ?? null,
+          action: String(r.action),
+          targetType: (r.target_type as string | null) ?? null,
+          targetId: (r.target_id as string | null) ?? null,
+          detail: (r.detail as string | null) ?? null,
+          createdAt: toIsoString(r.created_at),
+        })),
+      };
     },
     async countLeads(): Promise<number> {
       const rows = await q<Array<{ count: number }>>('SELECT COUNT(*) AS count FROM leads');

@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { createElement } from 'react';
+import { render } from '@testing-library/react';
 import { ZODIAC_SIGN_SLUGS } from '@holiday/shared';
 import sitemap from '../src/app/sitemap';
 import robots from '../src/app/robots';
-import { STATIC_YEARS } from '../src/lib/years';
+import HolidaysIndex from '../src/app/holidays/page';
+import { STATIC_YEARS, currentYear, holidayYears } from '../src/lib/years';
 import { calendarSitemapYears } from '../src/lib/calendar';
 
 const entries = sitemap();
@@ -32,7 +35,6 @@ describe('sitemap', () => {
       '/schedule',
       '/subjects',
       '/timetable',
-      '/scraping',
       '/about',
       '/calendar',
       '/open-source',
@@ -67,6 +69,11 @@ describe('sitemap', () => {
     }
   });
 
+  it('STATIC_YEARS 由当前年份派生，不是写死的常量', () => {
+    const nowYear = currentYear();
+    expect(STATIC_YEARS).toEqual([nowYear - 1, nowYear, nowYear + 1]);
+  });
+
   it('includes all 12 zodiac routes derived from shared', () => {
     const p = paths();
     expect(ZODIAC_SIGN_SLUGS).toHaveLength(12);
@@ -92,6 +99,8 @@ describe('sitemap', () => {
     const p = paths();
     expect(p).not.toContain('/holidays/1999');
     expect(p).not.toContain('/holidays/2050');
+    // 越界的年份更不可能收录——否则等于给爬虫送 404。
+    expect(p).not.toContain(`/holidays/${currentYear() + 5}`);
   });
 
   it('emits absolute URLs sharing one origin', () => {
@@ -123,11 +132,52 @@ describe('sitemap', () => {
   });
 
   it('covers exactly the expected route count', () => {
-    // 18 个固定路由 + STATIC_YEARS + 精选万年历年份 + 12 星座。
+    // 17 个固定路由 + STATIC_YEARS + 精选万年历年份 + 12 星座。
     // 数量写死，新增路由必须回来改这个断言。
     expect(entries).toHaveLength(
-      18 + STATIC_YEARS.length + calendarSitemapYears().length + ZODIAC_SIGN_SLUGS.length,
+      17 + STATIC_YEARS.length + calendarSitemapYears().length + ZODIAC_SIGN_SLUGS.length,
     );
+  });
+
+  it('不收录后台入口（/scraping 会 302 到 /admin 登录墙）', () => {
+    // 收录它等于让搜索引擎把「后台登录页」当作 /scraping 的内容索引。
+    expect(paths()).not.toContain('/scraping');
+    expect(paths()).not.toContain('/admin');
+  });
+});
+
+/**
+ * 索引页的年份与 sitemap 共用同一套来源（`lib/years.ts`），所以放在一起断言。
+ * 关键点：年份必须**由当前年份派生**，写死的常量过了年就失效——
+ * 2028 年打开索引页还只显示 2026、2027，用户找不到 2028。
+ */
+describe('holidays 年份来源', () => {
+  it('年份由当前年份派生：去年 / 今年 / 明年', () => {
+    const nowYear = currentYear();
+    expect(holidayYears(nowYear)).toEqual([nowYear - 1, nowYear, nowYear + 1]);
+  });
+
+  it('注入固定年份时结果稳定——证明不是写死的常量', () => {
+    expect(holidayYears(2028)).toEqual([2027, 2028, 2029]);
+    expect(holidayYears(2030)).toEqual([2029, 2030, 2031]);
+  });
+
+  it('超出 /holidays/[year] 支持区间的年份被过滤掉', () => {
+    // 1950 是下界，1949 的页面会 404，不该出现在索引页上。
+    expect(holidayYears(1950)).toEqual([1950, 1951]);
+  });
+
+  it('索引页渲染出派生的年份链接', () => {
+    const { container } = render(createElement(HolidaysIndex));
+    const nowYear = currentYear();
+    const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual([
+      `/holidays/${nowYear - 1}`,
+      `/holidays/${nowYear}`,
+      `/holidays/${nowYear + 1}`,
+    ]);
+    // 相对称呼让用户一眼知道该点哪个
+    expect(container.textContent).toContain('今年年历视图');
   });
 });
 

@@ -115,6 +115,30 @@ export interface ClassSheetResult {
   unknownSubjects: string[];
   /** 认出来并用上的科目列。 */
   mappedSubjects: string[];
+  /**
+   * 必需列没找到时的说明（如「班级名称」）。
+   *
+   * 非空表示这份表**没法用**：调用方要明确告诉用户缺哪一列，
+   * 而不是拿别的列凑合。
+   */
+  missingColumns: string[];
+}
+
+/**
+ * 班级表的列映射。
+ *
+ * 值是列下标；用户在导入预览里手动选过的列优先于表头关键词的自动识别，
+ * 这样表头写得再离谱（"教学任务"）也能在预览里手动指对列。
+ */
+export interface ClassColumnMapping {
+  name?: number;
+  grade?: number;
+}
+
+/** 教师表的列映射。 */
+export interface TeacherColumnMapping {
+  name?: number;
+  subjects?: number;
 }
 
 /**
@@ -125,14 +149,29 @@ export interface ClassSheetResult {
 export function sheetToClasses(
   sheet: Sheet,
   catalog: readonly CurriculumSubject[],
+  mapping?: ClassColumnMapping,
 ): ClassSheetResult {
   const unknownSubjects: string[] = [];
   const mappedSubjects: string[] = [];
-  if (sheet.length === 0) return { classes: [], unknownSubjects, mappedSubjects };
+  const missingColumns: string[] = [];
+  if (sheet.length === 0) {
+    return { classes: [], unknownSubjects, mappedSubjects, missingColumns };
+  }
 
   const header = sheet[0]!;
-  const nameIndex = findColumn(header, ['班级名称', '班级', '班名', 'class', 'classname']);
-  const gradeIndex = findColumn(header, ['年级', 'grade']);
+  const nameIndex = resolveColumn(
+    header,
+    ['班级名称', '班级', '班名', 'class', 'classname'],
+    mapping?.name,
+  );
+  const gradeIndex = resolveColumn(header, ['年级', 'grade'], mapping?.grade);
+
+  // 班级名称是必需列。找不到就整份表作废——以前这里会退回第 0 列，
+  // 于是每行都读成空行，用户只看到一句没头没尾的「没有读到有效的班级行」。
+  if (nameIndex < 0) {
+    missingColumns.push('班级名称');
+    return { classes: [], unknownSubjects, mappedSubjects, missingColumns };
+  }
 
   // 科目列：除姓名/年级列外，其余都当科目候选
   const subjectColumns = new Map<number, string>();
@@ -170,26 +209,53 @@ export function sheetToClasses(
     });
   }
 
-  return { classes, unknownSubjects, mappedSubjects };
+  return { classes, unknownSubjects, mappedSubjects, missingColumns };
 }
 
 /** 教师表的解析结果。 */
 export interface TeacherSheetResult {
   teachers: ImportedTeacher[];
   unknownSubjects: string[];
+  /**
+   * 必需列没找到时的说明（如「任教学科」）。
+   *
+   * 非空表示这份表**没法用**。
+   */
+  missingColumns: string[];
 }
 
 /** 教师表 → 教师列表。 */
 export function sheetToTeachers(
   sheet: Sheet,
   catalog: readonly CurriculumSubject[],
+  mapping?: TeacherColumnMapping,
 ): TeacherSheetResult {
   const unknownSubjects: string[] = [];
-  if (sheet.length === 0) return { teachers: [], unknownSubjects };
+  const missingColumns: string[] = [];
+  if (sheet.length === 0) {
+    return { teachers: [], unknownSubjects, missingColumns };
+  }
 
   const header = sheet[0]!;
-  const nameIndex = findColumn(header, ['教师姓名', '教师', '姓名', 'teacher', 'name']);
-  const subjectsIndex = findColumn(header, ['任教学科', '任教', '科目', '学科', 'subjects', 'subject']);
+  const nameIndex = resolveColumn(
+    header,
+    ['教师姓名', '教师', '姓名', 'teacher', 'name'],
+    mapping?.name,
+  );
+  const subjectsIndex = resolveColumn(
+    header,
+    ['任教学科', '任教', '科目', '学科', 'subjects', 'subject'],
+    mapping?.subjects,
+  );
+
+  // 缺列就别导。旧实现里找不到时一律退回第 0 列，
+  // 于是「任教学科」取到的是教师姓名——科目全匹配不上，
+  // 还给出「这些科目没认出来：王老师、李老师…」这种把人说成科目的提示。
+  if (nameIndex < 0) missingColumns.push('教师姓名');
+  if (subjectsIndex < 0) missingColumns.push('任教学科');
+  if (missingColumns.length > 0) {
+    return { teachers: [], unknownSubjects, missingColumns };
+  }
 
   const teachers: ImportedTeacher[] = [];
   for (let r = 1; r < sheet.length; r++) {
@@ -210,10 +276,26 @@ export function sheetToTeachers(
     teachers.push({ id: `imp${r}`, name, subjects });
   }
 
-  return { teachers, unknownSubjects };
+  return { teachers, unknownSubjects, missingColumns };
 }
 
-/** 在表头里找第一个命中的列。 */
+/**
+ * 取一列的下标。
+ *
+ * - 用户在导入预览里手动选过（`explicit >= 0`）就听用户的；
+ * - 否则按表头关键词自动找。
+ */
+function resolveColumn(header: string[], keywords: string[], explicit?: number): number {
+  if (explicit !== undefined && explicit >= 0) return explicit;
+  return findColumn(header, keywords);
+}
+
+/**
+ * 在表头里找第一个命中的列。
+ *
+ * **找不到时返回 -1**（而不是 0）：返回 0 等于把「第一列」当成这一列，
+ * 调用方就会拿着别的列的数据当这一列用——教师表里会把姓名当成任教学科。
+ */
 function findColumn(header: string[], keywords: string[]): number {
   for (let index = 0; index < header.length; index++) {
     const cell = normalizeHeader(header[index] ?? '');
@@ -222,5 +304,5 @@ function findColumn(header: string[], keywords: string[]): number {
       if (cell.includes(normalizeHeader(keyword))) return index;
     }
   }
-  return 0;
+  return -1;
 }

@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { sessionKey } from './sessionKey.js';
 import type {
   Day,
   Almanac,
@@ -24,6 +25,9 @@ import type {
   PensionBase,
   UserSavedRecord,
   UserRecordKind,
+  SessionInfo,
+  UserQuery,
+  AuditQuery,
 } from '@holiday/shared';
 import { DEFAULT_SYSTEM_SETTINGS } from '@holiday/shared';
 
@@ -164,6 +168,9 @@ export function createQueries(db: Database.Database) {
     updateUserLastLogin: db.prepare<[string]>(`UPDATE users SET last_login_at = datetime('now', 'localtime') WHERE id = ?`),
     updateUserStatus: db.prepare<[UserStatus, string]>(`UPDATE users SET status = ? WHERE id = ?`),
     updateUserRole: db.prepare<[UserRole, string]>(`UPDATE users SET role = ? WHERE id = ?`),
+    updateUserPassword: db.prepare<[string, string]>(
+      `UPDATE users SET password_hash = ? WHERE id = ?`,
+    ),
     // Sessions
     insertSession: db.prepare(`
       INSERT INTO sessions (token, user_id, expires_at)
@@ -171,6 +178,8 @@ export function createQueries(db: Database.Database) {
     `),
     getSession: db.prepare<[string]>(`SELECT * FROM sessions WHERE token = ?`),
     deleteSession: db.prepare<[string]>(`DELETE FROM sessions WHERE token = ?`),
+    deleteSessionsByUser: db.prepare<[string]>(`DELETE FROM sessions WHERE user_id = ?`),
+    deleteSessionsByPrefix: db.prepare<[string]>(`DELETE FROM sessions WHERE token LIKE ?`),
     deleteExpiredSessions: db.prepare<[string]>(`DELETE FROM sessions WHERE expires_at <= ?`),
     // Token applications
     insertApplication: db.prepare(`
@@ -246,6 +255,23 @@ export function createQueries(db: Database.Database) {
         updated_by = excluded.updated_by,
         updated_at = datetime('now', 'localtime')
     `),
+    /** 插入一行（若不存在）——用于初始化时确保 key 存在，且**不**覆盖已有值。 */
+    insertSettingIfAbsent: db.prepare(`
+      INSERT INTO system_settings (key, value, updated_by, updated_at)
+      VALUES (@key, @value, @updatedBy, datetime('now', 'localtime'))
+      ON CONFLICT(key) DO NOTHING
+    `),
+    /**
+     * 条件更新：只有当 `system.initialized` 还不是 true 时才置为 true。
+     *
+     * `changes` 为 1 表示抢锁成功，为 0 表示已经有别人抢了 ——
+     * 这就是并发初始化只会有一个赢的依据。
+     */
+    claimInitialization: db.prepare(`
+      UPDATE system_settings
+         SET value = @value, updated_by = @updatedBy, updated_at = datetime('now', 'localtime')
+       WHERE key = @key AND (value IS NULL OR value != @value)
+    `),
     // Audit logs
     insertAuditLog: db.prepare(`
       INSERT INTO audit_logs (id, actor_id, actor_name, action, target_type, target_id, detail)
@@ -290,6 +316,38 @@ export function createQueries(db: Database.Database) {
      * 后半段失败会留下半次年数据。也用于后台假日刷新/导入——逐条 upsert
      * 中间报错会让该年既有 official 数据处于混合状态。
      */
+    /**
+     * **抢占**系统初始化权：把 `system.initialized` 从 false 改成 true，
+     * 只有一个调用者能成功。
+     *
+     * 返回 true 表示「你是第一个抢占成功的」。
+     *
+     * ## 为什么需要它
+     *
+     * 初始化接口过去是「先查 `countUsers() > 0`，再 `createUser`」，
+     * 两步之间有 await：两个并发请求**都**可能查到「还没有用户」，
+     * 于是**创建出两个 role='admin' 的账号**，各自拿到一个管理员会话。
+     *
+     * 改成「条件更新 + 事务」后，第二个请求的 `UPDATE ... WHERE value != 'true'`
+     * 会影响 0 行 → 返回 false → 409。
+     *
+     * 必须在**事务里**调用（连同建管理员），否则「标记已初始化」成功但
+     * 建用户失败，系统就卡在一个「已初始化但没有管理员」的状态。
+     */
+    claimInitialization(updatedBy: string): boolean {
+      // 先确保这一行存在（值恒为 false），再条件更新抢锁。
+      stmts.insertSettingIfAbsent.run({
+        key: 'system.initialized',
+        value: JSON.stringify(false),
+        updatedBy,
+      });
+      const result = stmts.claimInitialization.run({
+        value: JSON.stringify(true),
+        updatedBy,
+        key: 'system.initialized',
+      });
+      return result.changes > 0;
+    },
     transaction<T>(fn: () => T): T {
       return db.transaction(fn)();
     },
@@ -459,6 +517,70 @@ export function createQueries(db: Database.Database) {
       const rows = stmts.listUsers.all(limit) as UserRow[];
       return rows.map(rowToPublicUser);
     },
+    /**
+     * 带筛选与分页的用户列表。
+     *
+     * 后台「用户管理」要能按关键字搜、按角色/状态筛，还要能翻页 ——
+     * 只取前 200 条然后在前端筛是不行的（数据量大时用户根本找不到自己）。
+     */
+    searchUsers(filter: UserQuery): { users: PublicUser[]; total: number } {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (filter.q) {
+        where.push('(username LIKE ? OR email LIKE ?)');
+        const like = `%${filter.q}%`;
+        params.push(like, like);
+      }
+      if (filter.role) {
+        where.push('role = ?');
+        params.push(filter.role);
+      }
+      if (filter.status) {
+        where.push('status = ?');
+        params.push(filter.status);
+      }
+      const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
+      const total = (
+        db.prepare(`SELECT COUNT(*) AS count FROM users${clause}`).get(...params) as {
+          count: number;
+        }
+      ).count;
+      const rows = db
+        .prepare(
+          `SELECT id, username, email, role, status, created_at, last_login_at
+             FROM users${clause}
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ? OFFSET ?`,
+        )
+        .all(...params, filter.limit ?? 50, filter.offset ?? 0) as UserRow[];
+      return { users: rows.map(rowToPublicUser), total };
+    },
+    /** 活跃会话列表（含用户名），供后台「会话管理」展示与强制下线。 */
+    listActiveSessions(): SessionInfo[] {
+      const rows = db
+        .prepare(
+          `SELECT s.token, s.user_id, s.created_at, s.expires_at, u.username, u.email
+             FROM sessions s
+             LEFT JOIN users u ON u.id = s.user_id
+            ORDER BY s.created_at DESC`,
+        )
+        .all() as Array<{
+        token: string;
+        user_id: string;
+        created_at: string;
+        expires_at: string;
+        username: string | null;
+        email: string | null;
+      }>;
+      return rows.map((row) => ({
+        id: row.token.slice(0, 12),
+        userId: row.user_id,
+        username: row.username,
+        email: row.email,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+      }));
+    },
     countUsers(): number {
       return (stmts.countUsers.get() as { count: number }).count;
     },
@@ -471,12 +593,16 @@ export function createQueries(db: Database.Database) {
     setUserRole(id: string, role: UserRole): void {
       stmts.updateUserRole.run(role, id);
     },
+    setUserPassword(id: string, passwordHash: string): void {
+      stmts.updateUserPassword.run(passwordHash, id);
+    },
     /* ---------- Sessions ---------- */
     createSession(token: string, userId: string, expiresAt: string): void {
-      stmts.insertSession.run({ token, userId, expiresAt });
+      // 存哈希而不是原始令牌：数据库泄露不等于会话可用（见 sessionKey.ts）。
+      stmts.insertSession.run({ token: sessionKey(token), userId, expiresAt });
     },
     getSession(token: string): SessionRecord | null {
-      const row = stmts.getSession.get(token) as SessionRow | undefined;
+      const row = stmts.getSession.get(sessionKey(token)) as SessionRow | undefined;
       if (!row) return null;
       return {
         token: row.token,
@@ -486,7 +612,20 @@ export function createQueries(db: Database.Database) {
       };
     },
     deleteSession(token: string): void {
-      stmts.deleteSession.run(token);
+      stmts.deleteSession.run(sessionKey(token));
+    },
+    /** 吊销某个用户的**全部**会话（改密码、禁用账号、发现被盗时用）。 */
+    deleteSessionsByUser(userId: string): void {
+      stmts.deleteSessionsByUser.run(userId);
+    },
+    /**
+     * 按令牌哈希的**前缀**删除会话。
+     *
+     * 后台「会话管理」只展示哈希前 12 位（不泄露令牌本身），
+     * 吊销时用这个前缀定位。
+     */
+    deleteSessionsByPrefix(prefix: string): void {
+      stmts.deleteSessionsByPrefix.run(`${prefix}%`);
     },
     purgeExpiredSessions(): void {
       stmts.deleteExpiredSessions.run(new Date().toISOString());
@@ -602,6 +741,18 @@ export function createQueries(db: Database.Database) {
           typeof map.get('site.description') === 'string'
             ? (map.get('site.description') as string)
             : DEFAULT_SYSTEM_SETTINGS.siteDescription,
+        maintenanceMode:
+          typeof map.get('site.maintenanceMode') === 'boolean'
+            ? (map.get('site.maintenanceMode') as boolean)
+            : DEFAULT_SYSTEM_SETTINGS.maintenanceMode,
+        maintenanceNotice:
+          typeof map.get('site.maintenanceNotice') === 'string'
+            ? (map.get('site.maintenanceNotice') as string)
+            : DEFAULT_SYSTEM_SETTINGS.maintenanceNotice,
+        footerNote:
+          typeof map.get('site.footerNote') === 'string'
+            ? (map.get('site.footerNote') as string)
+            : DEFAULT_SYSTEM_SETTINGS.footerNote,
         allowRegistration:
           typeof map.get('auth.allowRegistration') === 'boolean'
             ? (map.get('auth.allowRegistration') as boolean)
@@ -635,6 +786,9 @@ export function createQueries(db: Database.Database) {
         ['initialized', 'system.initialized'],
         ['siteName', 'site.name'],
         ['siteDescription', 'site.description'],
+        ['maintenanceMode', 'site.maintenanceMode'],
+        ['maintenanceNotice', 'site.maintenanceNotice'],
+        ['footerNote', 'site.footerNote'],
         ['allowRegistration', 'auth.allowRegistration'],
         ['requireTokenForMcp', 'auth.requireTokenForMcp'],
         ['anonymousRateLimit', 'rateLimit.anonymous'],
@@ -686,6 +840,57 @@ export function createQueries(db: Database.Database) {
         detail: row.detail,
         createdAt: row.created_at,
       }));
+    },
+    /**
+     * 带筛选与分页的审计日志。
+     *
+     * 后台「操作日志」要能按动作、按操作人、按时间段筛选 —— 出事之后
+     * 「把最近 100 条倒出来自己看」是不够用的。
+     */
+    searchAuditLogs(filter: AuditQuery): { logs: AuditLog[]; total: number } {
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (filter.action) {
+        where.push('action = ?');
+        params.push(filter.action);
+      }
+      if (filter.actor) {
+        where.push('(actor_name LIKE ? OR actor_id LIKE ?)');
+        const like = `%${filter.actor}%`;
+        params.push(like, like);
+      }
+      if (filter.from) {
+        where.push('created_at >= ?');
+        params.push(filter.from);
+      }
+      if (filter.to) {
+        where.push('created_at <= ?');
+        params.push(filter.to);
+      }
+      const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
+      const total = (
+        db.prepare(`SELECT COUNT(*) AS count FROM audit_logs${clause}`).get(...params) as {
+          count: number;
+        }
+      ).count;
+      const rows = db
+        .prepare(
+          `SELECT * FROM audit_logs${clause} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...params, filter.limit ?? 50, filter.offset ?? 0) as AuditLogRow[];
+      return {
+        logs: rows.map((row) => ({
+          id: row.id,
+          actorId: row.actor_id,
+          actorName: row.actor_name,
+          action: row.action,
+          targetType: row.target_type,
+          targetId: row.target_id,
+          detail: row.detail,
+          createdAt: row.created_at,
+        })),
+        total,
+      };
     },
     countLeads(): number {
       return (stmts.countLeads.get() as { count: number }).count;

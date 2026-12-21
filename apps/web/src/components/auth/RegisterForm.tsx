@@ -1,7 +1,8 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { clearCurrentUserCache } from '@/lib/authClient';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
@@ -41,6 +42,8 @@ export function RegisterForm() {
       if (!res.ok || !body?.data?.user) {
         throw new Error(body?.error?.message ?? `注册失败（${res.status}）`);
       }
+      // 登录态变了，清掉单例缓存，否则顶栏还显示「登录 | 注册」。
+      clearCurrentUserCache();
       router.push(body.data.user.role === 'admin' ? '/admin' : '/dashboard');
       router.refresh();
     } catch (err) {

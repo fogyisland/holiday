@@ -1,7 +1,8 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { clearCurrentUserCache, fetchCurrentUser } from '@/lib/authClient';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
@@ -60,17 +61,13 @@ export function UserDashboard() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const meRes = await fetch('/api/v1/auth/me', { cache: 'no-store' });
-      if (meRes.status === 401) {
+      // 走单例缓存：顶栏已经取过一次登录态，这里不再重复打接口。
+      const me = await fetchCurrentUser();
+      if (!me) {
         setUser(null);
         return;
       }
-      const meBody = (await meRes.json()) as { data?: { user?: PublicUser } };
-      if (!meBody.data?.user) {
-        setUser(null);
-        return;
-      }
-      setUser(meBody.data.user);
+      setUser(me);
 
       const [appsRes, tokensRes, recordsRes] = await Promise.all([
         fetch('/api/v1/me/applications', { cache: 'no-store' }),
@@ -150,6 +147,8 @@ export function UserDashboard() {
 
   async function logout() {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
+    // 登录态没了，清掉单例缓存，否则顶栏还显示「用户中心」。
+    clearCurrentUserCache();
     setUser(null);
     router.push('/');
     router.refresh();

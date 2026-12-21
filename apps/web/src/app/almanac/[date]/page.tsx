@@ -4,6 +4,8 @@ import { Laohuangli } from '@/components/almanac/Laohuangli';
 import { LaohuangliNav } from '@/components/almanac/LaohuangliNav';
 import { LaohuangliMonthStrip } from '@/components/almanac/LaohuangliMonthStrip';
 import { fetchCalendar, fetchCalendarDay } from '@/lib/api';
+import { tryLoad } from '@/lib/errors';
+import { UpstreamUnavailable } from '@/components/common/UpstreamUnavailable';
 import { todayInShanghai } from '@/lib/date';
 
 /** ISO 日历日：YYYY-MM-DD。先做正则形状检查再用 Date 校验真实日历日。 */
@@ -62,14 +64,21 @@ export default async function AlmanacDatePage({
     notFound();
   }
 
-  const [detailRes, monthRes] = await Promise.all([
-    fetchCalendarDay(date).catch(() => null),
-    fetchCalendar(Number(date.slice(0, 4)), Number(date.slice(5, 7))).catch(() => null),
-  ]);
-
+  // 主数据取不到就渲染降级面板；确实没有这一天的数据才 404。
+  const detailRes = await tryLoad(fetchCalendarDay(date));
   if (!detailRes) {
-    notFound();
+    return (
+      <div className="mx-auto max-w-4xl p-4 py-8">
+        <UpstreamUnavailable />
+      </div>
+    );
   }
+
+  // 当月日历条是**补充信息**，取不到时黄历主体照常渲染。
+  const monthRes = await fetchCalendar(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)),
+  ).catch(() => null);
 
   const { day, almanac } = detailRes.data;
   const today = todayInShanghai();

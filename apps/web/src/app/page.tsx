@@ -46,6 +46,9 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
+  // 首页是落地页，取数失败时**降级**而不是整页报错：营销内容（能力矩阵、
+  // API 展示、场景、开源、FAQ、CTA）与服务可用性无关，不该因为数据服务
+  // 抖动就一起消失。下面会明确提示「数据暂时取不到」，而不是静悄悄地空着。
   const todayRes = await fetchToday().catch(() => null);
 
   const today = todayRes?.data ?? null;
@@ -55,6 +58,8 @@ export default async function HomePage() {
     today ? fetchAlmanac(today.date).catch(() => null) : Promise.resolve(null),
     fetchDays(year).catch(() => null),
   ]);
+
+  const degraded = !today;
 
   return (
     <>
@@ -82,6 +87,17 @@ export default async function HomePage() {
             <Link href="/calendar" className="text-holiday-legal underline hover:brightness-90">
               打开完整万年历 →
             </Link>
+          </p>
+        </section>
+      )}
+
+      {degraded && (
+        <section className="mx-auto max-w-6xl px-4 pt-8">
+          <p
+            role="status"
+            className="rounded border border-season-border bg-season-surface px-4 py-3 text-sm text-gray-700"
+          >
+            实时数据暂时取不到（数据服务未响应），下面的能力介绍与接口调用方式不受影响。
           </p>
         </section>
       )}

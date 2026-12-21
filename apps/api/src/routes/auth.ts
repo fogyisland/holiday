@@ -2,18 +2,22 @@ import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { DataStore } from '@holiday/db';
-import { testMysqlConnection } from '@holiday/db';
+import { mysqlConfigFromEnv, testMysqlConnection } from '@holiday/db';
+import type { PublicUser, SystemSettings } from '@holiday/shared';
 import {
   clearSessionCookie,
+  dummyVerify,
   generateSessionToken,
   hashPassword,
   readSessionCookie,
+  ScryptOverloadError,
   SESSION_TTL_MS,
   setSessionCookie,
   verifyPassword,
 } from '../lib/security.js';
 import { getSessionUser } from '../lib/auth.js';
-import { isMysqlBackendActive } from '../lib/db.js';
+import { isMysqlBackendActive, shouldUseMysql } from '../lib/db.js';
+import { createInitState, type InitState } from '../lib/initState.js';
 
 const initSchema = z.object({
   username: z.string().trim().min(2, '管理员用户名至少 2 个字符').max(40),
@@ -40,17 +44,48 @@ const loginSchema = z.object({
   password: z.string().min(1, '请输入密码'),
 });
 
+/**
+ * 数据库连通性测试的请求体。
+ *
+ * **只**接受 `initSchema`。主机、端口、账号、密码、库名一律不接受 ——
+ * 目标由服务端的 `MYSQL_URL` / `MYSQL_HOST` 决定（理由见路由里的注释）。
+ */
+const testDbSchema = z.object({
+  initSchema: z.boolean().optional(),
+});
+
+/**
+ * 修改密码的请求体。
+ *
+ * 新密码要求至少 8 位：初始化接口允许 6 位是为了降低「第一次设置」的门槛，
+ * 但**长期密码**不该那么弱。
+ */
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, '请输入当前密码'),
+  newPassword: z.string().min(8, '新密码至少 8 位').max(128),
+});
+
 export default async function authRoutes(
   app: FastifyInstance,
-  opts: { db: DataStore },
+  opts: { db: DataStore; initState?: InitState },
 ): Promise<void> {
   const { db } = opts;
+  const initState =
+    opts.initState ??
+    createInitState({
+      envFile: null,
+      isDatabaseInitialized: async () => {
+        const settings = await db.getSystemSettings();
+        return settings.initialized || (await db.countUsers()) > 0;
+      },
+    });
 
   /** 公开系统状态（不含敏感配置）。 */
   app.get('/api/v1/system/status', async (_req, reply) => {
     const settings = await db.getSystemSettings();
     const userCount = await db.countUsers();
-    const initialized = settings.initialized || userCount > 0;
+    // `.env` 的 is_initialized=true 同样视为已初始化（/init 锁定）。
+    const initialized = (await initState.isInitialized()) || settings.initialized || userCount > 0;
     reply.header('Cache-Control', 'no-store');
     return {
       data: {
@@ -67,23 +102,32 @@ export default async function authRoutes(
     };
   });
 
-  const testDbSchema = z.object({
-    url: z.string().trim().optional(),
-    host: z.string().trim().min(1).default('127.0.0.1'),
-    port: z.number().int().min(1).max(65535).default(3306),
-    user: z.string().trim().min(1).default('root'),
-    password: z.string().default(''),
-    database: z.string().trim().min(1).default('holiday'),
-    initSchema: z.boolean().optional(),
-  });
-
-  /** 测试 MySQL 数据库连通性（并可选执行 schema.mysql.sql 建表）。 */
+  /**
+   * 测试数据库连通性（并可选执行 schema.mysql.sql 建表）。
+   *
+   * ## 只能连「本服务已配置」的那个库
+   *
+   * 过去这个接口接受请求里的 host / port / user / password / database，
+   * 于是在**全新部署**（尚无用户、`system.initialized` 未设）时它完全公开：
+   *
+   * ```
+   * POST /api/v1/system/test-db {"host":"192.168.1.1","port":3306,...}
+   * → 502 {"error":{"message":"connect ECONNREFUSED 192.168.1.1:3306"}}
+   * ```
+   *
+   * 这等于把服务变成了内网端口扫描器 + MySQL 凭据爆破器，
+   * 而且错误原文把内网地址与数据库账号信息一并回显。
+   *
+   * 现在**目标完全由服务端环境变量决定**，请求里带什么主机参数都会被忽略：
+   * - 换库 → 改 `.env` 的 `MYSQL_URL` 后重启，再来点测试；
+   * - 密码也不接受覆盖 —— 否则就成了针对已知主机的在线爆破口。
+   */
   app.post(
     '/api/v1/system/test-db',
-    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { rateLimit: { max: 3, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const settings = await db.getSystemSettings();
-      if (settings.initialized || (await db.countUsers()) > 0) {
+      if ((await initState.isInitialized()) || settings.initialized || (await db.countUsers()) > 0) {
         return reply.status(409).send({
           error: {
             code: 'ALREADY_INITIALIZED',
@@ -93,40 +137,49 @@ export default async function authRoutes(
         });
       }
 
-      const parsed = testDbSchema.safeParse(req.body);
+      // zod 会剥掉未声明的键 —— host / port / user / password / database
+      // 传了也没用，目标只认服务端配置。
+      const parsed = testDbSchema.safeParse(req.body ?? {});
       if (!parsed.success) {
         return reply.status(400).send({
           error: {
             code: 'INVALID_BODY',
-            message: parsed.error.issues[0]?.message ?? '数据库连接参数无效',
+            message: parsed.error.issues[0]?.message ?? '参数无效',
+            requestId: req.id,
+          },
+        });
+      }
+
+      const config = mysqlConfigFromEnv();
+      if (!shouldUseMysql()) {
+        return reply.status(400).send({
+          error: {
+            code: 'MYSQL_NOT_CONFIGURED',
+            message:
+              '本服务尚未配置 MySQL（请在 .env 中设置 MYSQL_URL 或 MYSQL_HOST 后重启服务）；' +
+              '出于安全考虑，连接测试只针对已配置的数据库，不接受请求指定的目标。',
             requestId: req.id,
           },
         });
       }
 
       try {
-        const result = await testMysqlConnection(
-          parsed.data.url
-            ? { url: parsed.data.url }
-            : {
-                host: parsed.data.host,
-                port: parsed.data.port,
-                user: parsed.data.user,
-                password: parsed.data.password,
-                database: parsed.data.database,
-              },
-          { initSchema: parsed.data.initSchema },
-        );
+        const result = await testMysqlConnection(config, { initSchema: parsed.data.initSchema });
         reply.header('Cache-Control', 'no-store');
         return {
           data: result,
           meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
         };
       } catch (err) {
+        // 错误原文（ECONNREFUSED 192.168.x.x:3306 / Access denied for user 'root'@...）
+        // 会泄露内网地址与数据库账号信息 —— 只进日志，不回给客户端。
+        req.log.error({ err }, 'MySQL 连接测试失败');
         return reply.status(502).send({
           error: {
             code: 'MYSQL_CONNECT_FAILED',
-            message: err instanceof Error ? err.message : 'MySQL 连接失败',
+            message:
+              'MySQL 连接失败，请检查 .env 中的 MYSQL_URL 配置（主机、端口、账号、密码与库名）。' +
+              '详细原因见服务端日志。',
             requestId: req.id,
           },
         });
@@ -140,7 +193,7 @@ export default async function authRoutes(
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const settings = await db.getSystemSettings();
-      if (settings.initialized || (await db.countUsers()) > 0) {
+      if ((await initState.isInitialized()) || settings.initialized || (await db.countUsers()) > 0) {
         return reply.status(409).send({
           error: {
             code: 'ALREADY_INITIALIZED',
@@ -162,29 +215,84 @@ export default async function authRoutes(
       }
       const input = parsed.data;
       const userId = randomUUID();
-      const user = await db.createUser({
-        id: userId,
-        username: input.username,
-        email: input.email.toLowerCase(),
-        passwordHash: hashPassword(input.password),
-        role: 'admin',
-        status: 'active',
-      });
+      let passwordHash: string;
+      try {
+        passwordHash = await hashPassword(input.password);
+      } catch (err) {
+        if (err instanceof ScryptOverloadError) {
+          return reply.status(503).send({
+            error: { code: 'SERVICE_BUSY', message: err.message, requestId: req.id },
+          });
+        }
+        throw err;
+      }
 
-      const nextSettings = await db.saveSystemSettings(
-        {
-          initialized: true,
-          siteName: input.siteName ?? settings.siteName,
-          siteDescription: input.siteDescription ?? settings.siteDescription,
-          allowRegistration: input.allowRegistration ?? settings.allowRegistration,
-          requireTokenForMcp: input.requireTokenForMcp ?? settings.requireTokenForMcp,
-          anonymousRateLimit: input.anonymousRateLimit ?? settings.anonymousRateLimit,
-          keyedRateLimit: input.keyedRateLimit ?? settings.keyedRateLimit,
-          proxyAllowHosts: input.proxyAllowHosts ?? settings.proxyAllowHosts,
-          govCnEnabled: input.govCnEnabled ?? settings.govCnEnabled,
-        },
-        user.id,
-      );
+      /**
+       * 原子地「抢锁 + 建管理员 + 写设置」。
+       *
+       * 过去是「先查 `countUsers() > 0`，再 `createUser`」，两步之间有 await：
+       * 两个并发请求**都**可能查到「还没有用户」，于是**创建出两个管理员**，
+       * 各自拿到一个管理员会话。
+       *
+       * 现在改成：事务里用**条件更新**抢 `system.initialized` 这把锁，
+       * 抢不到就 409。锁与建用户在同一个事务里 —— 要么都成，要么都不成，
+       * 不会出现「标记了已初始化却没建出管理员」的卡死状态。
+       */
+      let user: PublicUser;
+      let nextSettings: SystemSettings;
+      try {
+        const outcome = await db.transaction(async () => {
+          const claimed = await db.claimInitialization('system-init');
+          if (!claimed) return null;
+          const created = await db.createUser({
+            id: userId,
+            username: input.username,
+            email: input.email.toLowerCase(),
+            passwordHash,
+            role: 'admin',
+            status: 'active',
+          });
+          const saved = await db.saveSystemSettings(
+            {
+              initialized: true,
+              siteName: input.siteName ?? settings.siteName,
+              siteDescription: input.siteDescription ?? settings.siteDescription,
+              allowRegistration: input.allowRegistration ?? settings.allowRegistration,
+              requireTokenForMcp: input.requireTokenForMcp ?? settings.requireTokenForMcp,
+              anonymousRateLimit: input.anonymousRateLimit ?? settings.anonymousRateLimit,
+              keyedRateLimit: input.keyedRateLimit ?? settings.keyedRateLimit,
+              proxyAllowHosts: input.proxyAllowHosts ?? settings.proxyAllowHosts,
+              govCnEnabled: input.govCnEnabled ?? settings.govCnEnabled,
+            },
+            created.id,
+          );
+          return { created, saved };
+        });
+        if (!outcome) {
+          return reply.status(409).send({
+            error: {
+              code: 'ALREADY_INITIALIZED',
+              message: '系统已完成初始化，如需修改请使用管理员账号登录后台',
+              requestId: req.id,
+            },
+          });
+        }
+        user = outcome.created;
+        nextSettings = outcome.saved;
+      } catch (err) {
+        // 事务回滚了：初始化没有发生，可以安全地让调用方重试。
+        req.log.error({ err }, '系统初始化失败，事务已回滚');
+        return reply.status(500).send({
+          error: {
+            code: 'INIT_FAILED',
+            message: '初始化失败，操作已回滚，请检查服务端日志后重试',
+            requestId: req.id,
+          },
+        });
+      }
+
+      // 初始化完成：在 .env 写入 is_initialized=true，并立即解除「未初始化」门禁。
+      initState.markInitialized();
 
       await db.insertAuditLog({
         id: randomUUID(),
@@ -215,7 +323,7 @@ export default async function authRoutes(
       const settings = await db.getSystemSettings();
       // 系统尚未初始化时不允许走公开注册：否则第一个注册者会绕过 /init 向导
       // 直接拿到管理员角色，跳过初始化参数配置。
-      if (!settings.initialized && (await db.countUsers()) === 0) {
+      if (!(await initState.isInitialized()) && !settings.initialized && (await db.countUsers()) === 0) {
         return reply.status(403).send({
           error: {
             code: 'SYSTEM_NOT_INITIALIZED',
@@ -257,11 +365,22 @@ export default async function authRoutes(
         });
       }
 
+      let passwordHash: string;
+      try {
+        passwordHash = await hashPassword(password);
+      } catch (err) {
+        if (err instanceof ScryptOverloadError) {
+          return reply.status(503).send({
+            error: { code: 'SERVICE_BUSY', message: err.message, requestId: req.id },
+          });
+        }
+        throw err;
+      }
       const user = await db.createUser({
         id: randomUUID(),
         username,
         email: normalizedEmail,
-        passwordHash: hashPassword(password),
+        passwordHash,
         role: 'user',
         status: 'active',
       });
@@ -305,7 +424,26 @@ export default async function authRoutes(
       const { login, password } = parsed.data;
       const user =
         (await db.getUserByLogin(login)) ?? (await db.getUserByLogin(login.toLowerCase()));
-      if (!user || !verifyPassword(password, user.passwordHash)) {
+
+      let passwordOk = false;
+      try {
+        if (user) {
+          passwordOk = await verifyPassword(password, user.passwordHash);
+        } else {
+          // 用户不存在时也要跑一次等价哈希：否则「用户不存在」比「密码错」
+          // 快几十毫秒，响应时间差就是用户枚举的旁路。
+          await dummyVerify(password);
+        }
+      } catch (err) {
+        if (err instanceof ScryptOverloadError) {
+          return reply.status(503).send({
+            error: { code: 'SERVICE_BUSY', message: err.message, requestId: req.id },
+          });
+        }
+        throw err;
+      }
+
+      if (!user || !passwordOk) {
         return reply.status(401).send({
           error: {
             code: 'INVALID_CREDENTIALS',
@@ -368,4 +506,96 @@ export default async function authRoutes(
       meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
     };
   });
+
+  /**
+   * 修改**自己**的密码。
+   *
+   * 为什么必须有这个接口：没有它，密码泄露之后只能靠管理员改库；
+   * 而管理员改密码的接口本身在早期版本里也不存在——
+   * 结果就是「一旦泄露，除了手工改库没有任何出路」。
+   *
+   * 改完立刻吊销该用户的**全部**会话（包含当前这次），
+   * 免得旧会话继续能用。
+   */
+  app.post(
+    '/api/v1/auth/password',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await getSessionUser(req, db);
+      if (!user) {
+        return reply.status(401).send({
+          error: { code: 'UNAUTHORIZED', message: '请先登录', requestId: req.id },
+        });
+      }
+
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: {
+            code: 'INVALID_BODY',
+            message: parsed.error.issues[0]?.message ?? '参数无效',
+            requestId: req.id,
+          },
+        });
+      }
+
+      const record = await db.getUserById(user.id);
+      if (!record) {
+        return reply.status(401).send({
+          error: { code: 'UNAUTHORIZED', message: '账号不存在', requestId: req.id },
+        });
+      }
+
+      if (!(await verifyPassword(parsed.data.currentPassword, record.passwordHash))) {
+        return reply.status(401).send({
+          error: {
+            code: 'INVALID_CREDENTIALS',
+            message: '当前密码不正确',
+            requestId: req.id,
+          },
+        });
+      }
+      if (parsed.data.currentPassword === parsed.data.newPassword) {
+        return reply.status(400).send({
+          error: {
+            code: 'INVALID_BODY',
+            message: '新密码不能与当前密码相同',
+            requestId: req.id,
+          },
+        });
+      }
+
+      let passwordHash: string;
+      try {
+        passwordHash = await hashPassword(parsed.data.newPassword);
+      } catch (err) {
+        if (err instanceof ScryptOverloadError) {
+          return reply.status(503).send({
+            error: { code: 'SERVICE_BUSY', message: err.message, requestId: req.id },
+          });
+        }
+        throw err;
+      }
+
+      await db.setUserPassword(user.id, passwordHash);
+      // 改密码后旧会话全部失效（含当前这次），重新登录。
+      await db.deleteSessionsByUser(user.id);
+      clearSessionCookie(reply);
+      await db.insertAuditLog({
+        id: randomUUID(),
+        actorId: user.id,
+        actorName: user.username,
+        action: 'auth.password_changed',
+        targetType: 'user',
+        targetId: user.id,
+        detail: '用户修改了自己的密码，已吊销全部会话',
+      });
+
+      reply.header('Cache-Control', 'no-store');
+      return {
+        data: { ok: true, reauthRequired: true },
+        meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+      };
+    },
+  );
 }

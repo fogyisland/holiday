@@ -44,3 +44,19 @@ export function COPYRIGHT_LINE(year: number): string {
 /** 数据来源一行话。Footer 与 /about 都引用。 */
 export const DATA_SOURCE_LINE: string =
   '数据来源：国务院公告 + lunar-javascript + 自研规则引擎';
+
+/**
+ * 站点文案的最后更新日期（**人工维护**）。
+ *
+ * ## 为什么不能自动填
+ *
+ * 「关于 / 服务条款 / 隐私政策」这几个页面是 `force-static` 的，
+ * 内容在**构建期**就固化进 HTML 了。那里用 `todayInShanghai()` 填「最后更新」，
+ * 显示的其实是**构建那天的日期**——哪怕文案一个字都没改过。
+ *
+ * 法务页标注一个假的更新时间属于合规瑕疵：读者以为条款是今天更新的，
+ * 于是错过了真正的生效日期。
+ *
+ * 所以这里改成人工维护的常量：**改了文案就顺手更新这里**。
+ */
+export const CONTENT_LAST_UPDATED = '2026-12-21';

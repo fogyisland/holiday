@@ -1,7 +1,8 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { clearCurrentUserCache } from '@/lib/authClient';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
@@ -36,6 +37,8 @@ export function LoginForm({ redirectTo = '/dashboard' }: { redirectTo?: string }
         throw new Error(body?.error?.message ?? `登录失败（${res.status}）`);
       }
       const next = body.data.user.role === 'admin' && redirectTo === '/admin' ? '/admin' : redirectTo;
+      // 登录态变了，清掉单例缓存，否则顶栏还显示「登录 | 注册」。
+      clearCurrentUserCache();
       router.push(next);
       router.refresh();
     } catch (err) {

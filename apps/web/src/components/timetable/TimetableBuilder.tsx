@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
 import { SpreadsheetImporter } from '@/components/import/SpreadsheetImporter';
 import { sheetToClasses, sheetToTeachers } from '@/lib/timetableImport';
+import { SaveRecordButton } from '@/components/auth/SaveRecordButton';
+import { fetchCurrentUser } from '@/lib/authClient';
 import type { CurriculumSubject } from '@holiday/shared';
 
 /**
@@ -34,6 +36,34 @@ const WEEKDAYS = [
 
 type Subject = CurriculumSubject;
 
+type Stage = 'primary' | 'junior' | 'senior';
+
+/** 各学段的默认年级（课程目录里的参考课时按这个年级的适用科目给）。 */
+const STAGE_DEFAULT_GRADE: Record<Stage, number> = { primary: 3, junior: 8, senior: 10 };
+
+/** 各学段的默认班级名（只在没有任何用户数据时用作示例）。 */
+const STAGE_DEFAULT_CLASS_NAME: Record<Stage, string> = {
+  primary: '三年级(1)班',
+  junior: '八年级(1)班',
+  senior: '高一(1)班',
+};
+
+/** 学段的中文名。 */
+const STAGE_LABEL: Record<Stage, string> = { primary: '小学', junior: '初中', senior: '高中' };
+
+/**
+ * 某个年级在课程目录下的**参考课时**（只含该年级适用的科目）。
+ *
+ * 用它给新学段补上还没填过的课时；用户自己填过的不动。
+ */
+function defaultHoursFor(grade: number, list: readonly Subject[]): Record<string, number> {
+  return Object.fromEntries(
+    list
+      .filter((s) => grade >= s.grades[0] && grade <= s.grades[1])
+      .map((s) => [s.id, s.defaultWeeklyHours]),
+  );
+}
+
 interface ClassPlan {
   id: string;
   name: string;
@@ -61,7 +91,7 @@ interface TimetableResult {
 
 export function TimetableBuilder() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [stage, setStage] = useState<'primary' | 'junior' | 'senior'>('primary');
+  const [stage, setStage] = useState<Stage>('primary');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -71,6 +101,37 @@ export function TimetableBuilder() {
   const [result, setResult] = useState<TimetableResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * 用户有没有动过班级/教师数据（导入或手工编辑）。
+   *
+   * 旧实现里学段一变就把 `classes`/`teachers` 整个换回默认示例，
+   * 用户从 Excel 导入的班级与教师被无声冲掉，而且毫无提示——
+   * 几百行的排课数据说没就没。这里用这个标志区分
+   * 「还没人动过 → 可以换默认示例」与「用户已经有数据 → 一个字都不能动」。
+   */
+  const dataTouchedRef = useRef(false);
+  /** 登录态：只有登录用户才给「保存到个人中心」的按钮。 */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  /** 记下「用户已经动过班级/教师数据」。 */
+  const markDirty = useCallback(() => {
+    dataTouchedRef.current = true;
+  }, []);
+
+  // 登录态只影响是否给保存按钮，读一次就够（与顶栏、登录引导条共用同一个请求）。
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurrentUser()
+      .then((user) => {
+        if (!cancelled) setSignedIn(user !== null);
+      })
+      .catch(() => {
+        if (!cancelled) setSignedIn(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,27 +141,46 @@ export function TimetableBuilder() {
         if (cancelled || !body.data?.subjects) return;
         const list = body.data.subjects;
         setSubjects(list);
-        const defaultGrade = stage === 'primary' ? 3 : stage === 'junior' ? 8 : 10;
+        const defaultGrade = STAGE_DEFAULT_GRADE[stage];
         const applicable = list.filter(
           (s) => defaultGrade >= s.grades[0] && defaultGrade <= s.grades[1],
         );
-        setClasses([
-          {
-            id: 'c1',
-            name: stage === 'primary' ? '三年级(1)班' : stage === 'junior' ? '八年级(1)班' : '高一(1)班',
-            grade: defaultGrade,
-            weeklyHours: Object.fromEntries(
-              applicable.map((s) => [s.id, s.defaultWeeklyHours]),
-            ),
-          },
-        ]);
-        setTeachers([
-          {
-            id: 't1',
-            name: '王老师',
-            subjects: applicable.map((s) => s.id),
-          },
-        ]);
+        if (!dataTouchedRef.current) {
+          // 还没有用户数据：按当前学段给一份默认班级与教师。
+          setClasses([
+            {
+              id: 'c1',
+              name: STAGE_DEFAULT_CLASS_NAME[stage],
+              grade: defaultGrade,
+              weeklyHours: Object.fromEntries(
+                applicable.map((s) => [s.id, s.defaultWeeklyHours]),
+              ),
+            },
+          ]);
+          setTeachers([
+            {
+              id: 't1',
+              name: '王老师',
+              subjects: applicable.map((s) => s.id),
+            },
+          ]);
+          return;
+        }
+        // 用户已经有自己的数据：只更新**与学段有关**的部分——
+        // 补上新学段科目的参考课时、剔除新学段里已经不存在的科目，
+        // 绝不覆盖用户自己填的班级与教师。
+        setClasses((prev) =>
+          prev.map((c) => ({
+            ...c,
+            weeklyHours: { ...defaultHoursFor(c.grade, list), ...c.weeklyHours },
+          })),
+        );
+        setTeachers((prev) =>
+          prev.map((t) => ({
+            ...t,
+            subjects: t.subjects.filter((id) => list.some((s) => s.id === id)),
+          })),
+        );
       })
       .catch(() => {
         if (!cancelled) setError('读取课程目录失败');
@@ -168,6 +248,35 @@ export function TimetableBuilder() {
     }
   }, [startDate, endDate, weekdays, periodsPerDay, classes, teachers]);
 
+  /**
+   * 恢复成当前学段的默认班级与教师。
+   *
+   * 这是**唯一**会清掉用户数据的地方，所以必须二次确认——
+   * 学段切换已经不再动用户的数据了，想重来只能自己点这个按钮。
+   */
+  const resetToDefaults = useCallback(() => {
+    const confirmed = window.confirm(
+      '确定要把班级与教师恢复成当前学段的默认示例吗？导入或手工填写的内容会全部丢失。',
+    );
+    if (!confirmed) return;
+    dataTouchedRef.current = false;
+    const defaultGrade = STAGE_DEFAULT_GRADE[stage];
+    const applicable = subjects.filter(
+      (s) => defaultGrade >= s.grades[0] && defaultGrade <= s.grades[1],
+    );
+    setClasses([
+      {
+        id: 'c1',
+        name: STAGE_DEFAULT_CLASS_NAME[stage],
+        grade: defaultGrade,
+        weeklyHours: Object.fromEntries(applicable.map((s) => [s.id, s.defaultWeeklyHours])),
+      },
+    ]);
+    setTeachers([{ id: 't1', name: '王老师', subjects: applicable.map((s) => s.id) }]);
+    setResult(null);
+    setError(null);
+  }, [stage, subjects]);
+
   return (
     <div className="space-y-6">
       <section className="grid gap-4 rounded-lg border border-season-border bg-season-surface p-5 md:grid-cols-4">
@@ -229,7 +338,8 @@ export function TimetableBuilder() {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                markDirty();
                 setClasses((prev) => {
                   const maxNum = prev.reduce((max, item) => {
                     const n = Number(item.id.replace(/^c/, ''));
@@ -245,8 +355,8 @@ export function TimetableBuilder() {
                       weeklyHours: {},
                     },
                   ];
-                })
-              }
+                });
+              }}
               className={cn(
                 'rounded border border-season-border px-3 py-1 text-sm transition hover:border-season-accent',
                 FOCUS_RING,
@@ -268,12 +378,12 @@ export function TimetableBuilder() {
           </div>
         </div>
 
-        <div className="mb-4">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <label className="block max-w-xs text-sm">
             <span className="mb-1 block font-medium">学段（课程目录）</span>
             <select
               value={stage}
-              onChange={(e) => setStage(e.target.value as 'primary' | 'junior' | 'senior')}
+              onChange={(e) => setStage(e.target.value as Stage)}
               className={INPUT_CLASS}
             >
               <option value="primary">小学</option>
@@ -281,6 +391,35 @@ export function TimetableBuilder() {
               <option value="senior">高中</option>
             </select>
           </label>
+          <div className="text-xs text-gray-600">
+            <p>
+              换学段只更新课程目录与参考课时，
+              <strong>已经填好的班级与教师会原样保留</strong>。
+            </p>
+            <button
+              type="button"
+              onClick={resetToDefaults}
+              className={cn(
+                'mt-1 rounded border border-season-border px-3 py-1 transition hover:border-holiday-legal hover:text-holiday-legal',
+                FOCUS_RING,
+              )}
+            >
+              恢复默认示例
+            </button>
+          </div>
+        </div>
+
+        <div className="mb-4">
+          {signedIn ? (
+            <SaveRecordButton
+              kind="timetable"
+              title={`排课方案 ${STAGE_LABEL[stage]} ${startDate || '未填学期开始'} ~ ${endDate || '未填学期结束'}（${classes.length} 个班 · ${teachers.length} 位教师）`}
+              input={{ stage, startDate, endDate, weekdays, periodsPerDay, classes, teachers }}
+              result={result?.stats ?? null}
+            />
+          ) : signedIn === false ? (
+            <p className="text-xs text-gray-600">登录后可把这份排课方案保存到个人中心。</p>
+          ) : null}
         </div>
 
         <SpreadsheetImporter
@@ -290,12 +429,23 @@ export function TimetableBuilder() {
             { key: 'name', label: '班级名称', keywords: ['班级名称', '班级', '班名', 'class'], required: true },
             { key: 'grade', label: '年级', keywords: ['年级', 'grade'] },
           ]}
-          onConfirm={(sheet) => {
-            const result = sheetToClasses(sheet, subjects);
+          onConfirm={(sheet, mapping) => {
+            const result = sheetToClasses(sheet, subjects, {
+              name: mapping.name,
+              grade: mapping.grade,
+            });
+            if (result.missingColumns.length > 0) {
+              setError(
+                `未找到${result.missingColumns.map((c) => `「${c}」`).join('、')}列，导入已取消：` +
+                  '请检查表头，或在导入预览里把对应字段指到正确的列。',
+              );
+              return;
+            }
             if (result.classes.length === 0) {
               setError('没有读到有效的班级行（至少要有班级名称）');
               return;
             }
+            markDirty();
             setClasses(result.classes);
             setError(
               result.unknownSubjects.length > 0
@@ -311,11 +461,12 @@ export function TimetableBuilder() {
             <div className="flex flex-wrap gap-2">
               <input
                 value={classPlan.name}
-                onChange={(e) =>
+                onChange={(e) => {
+                  markDirty();
                   setClasses((prev) =>
                     prev.map((c, i) => (i === classIndex ? { ...c, name: e.target.value } : c)),
-                  )
-                }
+                  );
+                }}
                 className={cn(INPUT_CLASS, 'max-w-48')}
                 aria-label="班级名称"
               />
@@ -326,13 +477,14 @@ export function TimetableBuilder() {
                   min={1}
                   max={12}
                   value={classPlan.grade}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    markDirty();
                     setClasses((prev) =>
                       prev.map((c, i) =>
                         i === classIndex ? { ...c, grade: Number(e.target.value) } : c,
                       ),
-                    )
-                  }
+                    );
+                  }}
                   className={cn(INPUT_CLASS, 'w-20')}
                 />
               </label>
@@ -353,7 +505,8 @@ export function TimetableBuilder() {
                       min={0}
                       max={20}
                       value={classPlan.weeklyHours[subject.id] ?? 0}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        markDirty();
                         setClasses((prev) =>
                           prev.map((c, i) =>
                             i === classIndex
@@ -366,8 +519,8 @@ export function TimetableBuilder() {
                                 }
                               : c,
                           ),
-                        )
-                      }
+                        );
+                      }}
                       className={cn(INPUT_CLASS, 'w-20')}
                       aria-label={`${subject.name}每周课时`}
                     />
@@ -387,15 +540,16 @@ export function TimetableBuilder() {
           <h2 className="text-base font-bold">教师任课</h2>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              markDirty();
               setTeachers((prev) => {
                 const maxNum = prev.reduce((max, item) => {
                   const n = Number(item.id.replace(/^t/, ''));
                   return Number.isFinite(n) ? Math.max(max, n) : max;
                 }, 0);
                 return [...prev, { id: `t${maxNum + 1}`, name: '', subjects: [] }];
-              })
-            }
+              });
+            }}
             className={cn(
               'rounded border border-season-border px-3 py-1 text-sm transition hover:border-season-accent',
               FOCUS_RING,
@@ -412,12 +566,23 @@ export function TimetableBuilder() {
             { key: 'name', label: '教师姓名', keywords: ['教师姓名', '教师', '姓名', 'teacher'], required: true },
             { key: 'subjects', label: '任教学科', keywords: ['任教学科', '任教', '科目', 'subjects'] },
           ]}
-          onConfirm={(sheet) => {
-            const result = sheetToTeachers(sheet, subjects);
+          onConfirm={(sheet, mapping) => {
+            const result = sheetToTeachers(sheet, subjects, {
+              name: mapping.name,
+              subjects: mapping.subjects,
+            });
+            if (result.missingColumns.length > 0) {
+              setError(
+                `未找到${result.missingColumns.map((c) => `「${c}」`).join('、')}列，导入已取消：` +
+                  '请检查表头，或在导入预览里把对应字段指到正确的列。',
+              );
+              return;
+            }
             if (result.teachers.length === 0) {
               setError('没有读到有效的教师行（至少要有教师姓名）');
               return;
             }
+            markDirty();
             setTeachers(result.teachers);
             setError(
               result.unknownSubjects.length > 0
@@ -432,11 +597,12 @@ export function TimetableBuilder() {
             <li key={teacher.id} className="flex flex-wrap items-center gap-2">
               <input
                 value={teacher.name}
-                onChange={(e) =>
+                onChange={(e) => {
+                  markDirty();
                   setTeachers((prev) =>
                     prev.map((t, i) => (i === index ? { ...t, name: e.target.value } : t)),
-                  )
-                }
+                  );
+                }}
                 placeholder="教师姓名"
                 className={cn(INPUT_CLASS, 'max-w-40')}
                 aria-label="教师姓名"
@@ -452,7 +618,8 @@ export function TimetableBuilder() {
                     <button
                       key={subject.id}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        markDirty();
                         setTeachers((prev) =>
                           prev.map((t, i) =>
                             i === index
@@ -464,8 +631,8 @@ export function TimetableBuilder() {
                                 }
                               : t,
                           ),
-                        )
-                      }
+                        );
+                      }}
                       className={cn(
                         'rounded border px-2 py-0.5 transition',
                         on

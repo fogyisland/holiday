@@ -510,6 +510,15 @@ export interface SystemSettings {
   initialized: boolean;
   siteName: string;
   siteDescription: string;
+  /**
+   * 维护模式：站点对访客显示「维护中」，但 API 照常可用。
+   * 平台标配——出故障时需要有个「先挡住流量」的开关。
+   */
+  maintenanceMode: boolean;
+  /** 维护模式时显示的公告（纯文本，不渲染 Markdown）。 */
+  maintenanceNotice: string;
+  /** 页脚附加说明（备案号、联系方式等）。 */
+  footerNote: string;
   allowRegistration: boolean;
   requireTokenForMcp: boolean;
   anonymousRateLimit: number;
@@ -523,8 +532,21 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   initialized: false,
   siteName: '节假日',
   siteDescription: '免费开源的中国节假日、黄历、万年历与薪酬计算数据服务',
+  maintenanceMode: false,
+  maintenanceNotice: '站点正在维护，预计很快恢复。',
+  footerNote: '',
   allowRegistration: true,
-  requireTokenForMcp: false,
+  /**
+   * MCP Token 审批门禁默认**开启**。
+   *
+   * 为什么默认开：MCP 暴露了 `generate_timetable`、`generate_shift_schedule`
+   * 这类纯计算型工具，单次开销比读接口大一个量级；匿名开放等于把 CPU
+   * 摆在公网上任人调用。限流能挡住单 IP 的洪水，挡不住分布式。
+   *
+   * 想要「填个 URL 就能用」的宽松体验，初始化向导里取消勾选即可，
+   * 或事后在后台设置里改。
+   */
+  requireTokenForMcp: true,
   anonymousRateLimit: 120,
   keyedRateLimit: 600,
   proxyAllowHosts: ['www.gov.cn', 'gov.cn', 'sousuo.www.gov.cn', 'www.moe.gov.cn', 'moe.gov.cn'],
@@ -541,6 +563,46 @@ export interface AuditLog {
   targetId: string | null;
   detail: string | null;
   createdAt: string;
+}
+
+/**
+ * 后台「会话管理」列表里的一条活跃会话。
+ *
+ * 会话令牌在库里存的是**哈希**，这里也只给出哈希前缀 ——
+ * 管理员需要的是「谁在哪台设备上登录着」，不是令牌本身。
+ */
+export interface SessionInfo {
+  /** 会话标识（令牌哈希的前 12 位），用于吊销。 */
+  id: string;
+  userId: string;
+  username: string | null;
+  email: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+/** 用户列表的筛选与分页参数。 */
+export interface UserQuery {
+  /** 按用户名 / 邮箱模糊搜索。 */
+  q?: string | null;
+  role?: string | null;
+  status?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+/** 审计日志的筛选与分页参数。 */
+export interface AuditQuery {
+  /** 按动作精确匹配（如 `user.status`）。 */
+  action?: string | null;
+  /** 按操作人模糊匹配。 */
+  actor?: string | null;
+  /** 起始时间（含），ISO 字符串。 */
+  from?: string | null;
+  /** 结束时间（含），ISO 字符串。 */
+  to?: string | null;
+  limit?: number;
+  offset?: number;
 }
 
 /** 省/市基本养老金计发基数与过渡系数配置。 */

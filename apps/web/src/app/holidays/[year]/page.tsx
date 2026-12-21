@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { YearCalendar } from '@/components/calendar/YearCalendar';
 import { fetchDays } from '@/lib/api';
+import { tryLoad } from '@/lib/errors';
+import { UpstreamUnavailable } from '@/components/common/UpstreamUnavailable';
 import { isSupportedYear } from '@/lib/years';
 
 /**
@@ -34,8 +36,16 @@ export default async function YearPage({ params }: { params: Promise<{ year: str
     notFound();
   }
 
-  const res = await fetchDays(yearNum).catch(() => null);
-  if (!res || res.data.length === 0) {
+  // 取数失败分两种：上游挂了 → 渲染降级面板；上游说了「这一年没数据」→ 404。
+  const res = await tryLoad(fetchDays(yearNum));
+  if (!res) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 py-8">
+        <UpstreamUnavailable />
+      </div>
+    );
+  }
+  if (res.data.length === 0) {
     notFound();
   }
 

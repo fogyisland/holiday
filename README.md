@@ -87,8 +87,31 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 | `/schedule` | 人事排班（月度排班表生成，支持 Excel/CSV 导入名单） |
 | `/timetable` | 排课系统（学期课表生成，支持 Excel/CSV 导入班级与教师） |
 | `/settings` | 假日数据设置（刷新 / 灌入公告原文） |
+| `/admin` | 后台管理（见下） |
 | `/open-source`、`/solutions`、`/api-docs`、`/contact` | 开源与免费 / 解决方案 / API 文档 / 获取 Key |
 | `/legal/terms`、`/legal/privacy` | 使用条款 / 隐私政策 |
+
+### 后台管理（`/admin`）
+
+需要管理员登录。后台按平台标配分了 11 个模块：
+
+| 模块 | 能做什么 |
+|------|----------|
+| 总览 | 用户数 / 待审批申请 / 有效 Token / 线索 / 假日年份覆盖 |
+| MCP / API 审批 | 批准或驳回 Token 申请，批准时签发 Token（明文只显示一次） |
+| Token 管理 | 查看已签发 Token、吊销 |
+| 用户管理 | 搜索/筛选/分页、启用禁用、角色调整、**重置密码**、**强制下线** |
+| 会话管理 | 查看活跃会话、强制单个或全部下线、清理过期会话 |
+| 数据抓取设置 | 假日数据来源、从 gov.cn 刷新、灌入公告原文 |
+| 社平/计发基数 | 全国 31 省/市计发基数与过渡系数维护 |
+| 系统设置 | 站点名称/简介、页脚备案、维护模式与公告、限流、注册与 MCP 开关、默认年份、代理白名单 |
+| 咨询线索 | 读取访客留的咨询与联系方式 |
+| 操作日志 | 按动作/操作人/时间段筛选、分页、导出 CSV |
+| 系统信息 | 版本、运行时长、内存、数据库后端、当前生效的限流与开关 |
+
+> 每个模块有**独立的错误边界**：某个模块出问题不会把整个后台变成错误页，
+> 切到别的模块仍能继续干活。
+> 后台接口需要 API Key 或管理员会话；未配置 `API_KEYS` 时这些端点整体关闭。
 
 ## API
 
@@ -104,7 +127,7 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 | GET | `/days/today` | 公开 | 今日信息与下一个法定节假日 |
 | GET | `/days` | 公开 | 按年或按区间取每日条目 |
 | GET | `/holidays` | 公开 | 某年的法定假期区段清单 |
-| GET | `/holidays/meta`、`/holidays/meta/{id}` | 公开 | 传统节日元数据 |
+| GET | `/holidays/meta` | 公开 | 传统节日元数据清单 |
 | GET | `/almanac` | 公开 | 黄历（宜忌、冲煞、干支） |
 | GET | `/horoscope` | 公开 | 每日星座运势 |
 | GET | `/zodiac-signs` | 公开 | 十二星座静态元数据 |
@@ -116,17 +139,57 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 | POST | `/pay/calculate` | 公开 | 加班工资估算 |
 | GET | `/pension/statutory` | 公开 | 法定退休年龄（含延迟月数） |
 | POST | `/pension/calculate` | 公开 | 基本养老金测算 |
-| POST | `/schedule/month` | 公开 | 月度排班 |
-| GET | `/schedule/sample` | 公开 | 排班示例名单 |
-| POST | `/timetable/generate` | 公开 | 学期排课 |
+| GET | `/pension/regions` | 公开 | 各地区计发基数与过渡系数 |
+| POST | `/schedule/month` | 公开 | 月度排班（限流 10/分） |
+| GET | `/schedule/sample` | 公开 | 排班示例名单（`?month=YYYY-MM` 取该月假日） |
+| POST | `/timetable/generate` | 公开 | 学期排课（限流 5/分） |
 | GET | `/timetable/curriculum` | 公开 | 课程目录与周课时参考 |
 | POST | `/leads` | 公开 | 反馈与咨询提交 |
+| POST | `/subjects/recommend` | 公开 | 高中选科推荐 |
+| GET | `/subjects/requirements` | 公开 | 专业大类与选科要求对照表 |
+| GET | `/bazi` | 公开 | 四柱八字（文化娱乐参考） |
+| GET | `/system/status` | 公开 | 是否已初始化、站点设置、限流数值 |
+| POST | `/auth/register` | 公开 | 注册普通用户（公开注册开启时） |
+| POST | `/auth/login` | 公开 | 登录（下发会话 Cookie） |
+| POST | `/auth/logout` | 公开 | 登出 |
+| GET | `/auth/me` | 会话 | 当前登录用户 |
+| POST | `/auth/password` | 会话 | 修改自己的密码（改完吊销全部会话） |
+| GET、POST | `/me/applications` | 会话 | 我的 Token 申请 / 提交申请 |
+| GET | `/me/tokens` | 会话 | 我的 Token |
+| POST | `/me/tokens/{id}/revoke` | 会话 | 吊销我的 Token |
+| GET、POST | `/me/records` | 会话 | 我的测算记录 / 保存记录 |
+| DELETE | `/me/records/{id}` | 会话 | 删除测算记录 |
 | GET | `/proxy` | **需 Key** | 全站代理（供境外部署的采集器抓取白名单域名） |
+| GET | `/proxy/hosts` | **需 Key** | 当前生效的代理白名单 |
 | GET | `/admin/leads` | **需 Key** | 读取咨询线索 |
+| GET | `/admin/overview` | **需 Key** | 后台总览 |
+| GET | `/admin/applications` | **需 Key** | Token 申请列表 |
+| POST | `/admin/applications/{id}/review` | **需 Key** | 审批 Token 申请 |
+| GET | `/admin/audit-logs` | **需 Key** | 操作日志（支持动作/操作人/时间段筛选与分页） |
+| GET、POST | `/admin/settings` | **需 Key** | 读取 / 修改系统设置 |
+| GET | `/admin/tokens` | **需 Key** | Token 列表 |
+| POST | `/admin/tokens/{id}/revoke` | **需 Key** | 吊销 Token |
+| GET | `/admin/users` | **需 Key** | 用户列表（支持搜索/筛选/分页） |
+| POST | `/admin/users/{id}/status` | **需 Key** | 启用 / 禁用用户 |
+| POST | `/admin/users/{id}/role` | **需 Key** | 设置用户角色 |
+| POST | `/admin/users/{id}/password` | **需 Key** | 重置用户密码（并吊销其会话） |
+| POST | `/admin/users/{id}/sessions/revoke` | **需 Key** | 吊销用户的全部会话 |
+| GET | `/admin/sessions` | **需 Key** | 活跃会话列表 |
+| POST | `/admin/sessions/revoke` | **需 Key** | 强制单个/全部会话下线 |
+| POST | `/admin/system/purge-sessions` | **需 Key** | 清理过期会话 |
+| GET | `/admin/system-info` | **需 Key** | 系统信息（版本/内存/限流/开关，不含密钥） |
 | GET | `/admin/holiday-status` | **需 Key** | 假日数据来源状态 |
 | POST | `/admin/holiday-refresh` | **需 Key** | 从 gov.cn 刷新某年假日 |
 | POST | `/admin/holiday-import` | **需 Key** | 灌入公告原文 |
+| POST | `/admin/pension-bases` | **需 Key** | 维护地区计发基数 |
+| POST | `/admin/pension-bases/import-text` | **需 Key** | 批量导入地区计发基数 |
+| POST | `/system/init` | 公开 | 系统初始化（仅未初始化时可用） |
+| POST | `/system/test-db` | 公开 | 数据库连通性测试（仅未初始化时可用，只连已配置的库） |
 | GET | `/openapi.json` | 公开 | OpenAPI 3.1 描述 |
+
+> 完整描述见 `GET /api/v1/openapi.json`。该文档与真实路由由
+> `apps/api/test/openapi-consistency.test.ts` 对齐：文档里不会出现不存在的端点，
+> 真实路由也不会悄悄漏掉。
 
 ### MCP（给 AI 工具用）
 
@@ -147,6 +210,16 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 
 所有工具都只读，不会改动任何数据；写操作（假日刷新等）走 REST 接口。
 
+**Token 门禁**：MCP 默认**要求 Token**（`requireTokenForMcp`，初始化向导里可关）。
+原因是 MCP 暴露了排课 / 排班这类纯计算型工具，匿名开放等于把 CPU 摆在公网上。
+关掉门禁后：
+
+- 客户端配置不变，但请求要带上 `X-API-Key` 或 `Authorization: Bearer`；
+- `/mcp` 有**独立的限流桶**（30 次/分，比普通 API 的 120 次/分更严），
+  不会与站点页面共用一个桶——否则匿名用户猛刷 MCP 就能让整站 429。
+
+需要匿名开放时，在后台设置里把 `requireTokenForMcp` 关掉即可。
+
 ### 全站代理（供境外部署使用）
 
 `GET /api/v1/proxy?url=<编码后的地址>`：代抓白名单内的页面（默认
@@ -155,6 +228,15 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 
 安全约束：需要 API Key；目标域名解析到内网地址一律拒绝（防 SSRF）；
 单响应上限 8MB、超时 20 秒。
+
+白名单只接受**完整域名**（如 `www.gov.cn`），**精确匹配**——
+不接受通配符、IP、裸顶级域，也不做后缀匹配。
+（过去的 `host.endsWith('.gov.cn')` 会放行任意 `*.gov.cn`；
+白名单写入端又只校验「非空」，一条 `com` 就能把网放开。）
+
+上游响应按**二进制流**回传（`Content-Type: application/octet-stream` +
+`X-Content-Type-Options: nosniff`），不做原样反射——
+反射 `text/html` 会让上游页面按本站 origin 解析，即同源 XSS。
 
 #### 高中选科推荐
 
@@ -241,10 +323,62 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 ./scripts/api.sh        # 本地 / systemd / 直接调用（无需 Docker）
 ```
 
-环境变量：`PORT`（默认取 `package.json` 的 `config.port`，即 3856）、`HOST`（默认 0.0.0.0）、
-`DB_PATH`（默认 `data/holiday.db`）、`LOG_LEVEL`（默认 info）、`API_KEYS`、
-`CORS_ORIGINS`（默认允许任意来源）、`PUBLIC_API_URL`、`WEB_APP_DIR`（站点目录，默认 `apps/web`；置空则只提供 API）、
-`PROXY_ALLOW_HOSTS`（代理白名单）。
+环境变量（完整清单见 `.env.example`）：
+
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `PORT` | `package.json` 的 `config.port`（3856） | 对外端口 |
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `DB_PATH` | `data/holiday.db` | SQLite 路径（MySQL 后端不用） |
+| `LOG_LEVEL` | `info` | 日志级别 |
+| `API_KEYS` | 空 | 后台 / 代理用的 Key（逗号分隔）。**未配置时这些端点整体关闭** |
+| `CORS_ORIGINS` | 不允许跨域 | 逗号分隔的允许来源；`*` 表示允许任意来源 |
+| `PUBLIC_API_URL` | `http://localhost:<port>` | OpenAPI 里的 server 地址 |
+| `WEB_APP_DIR` | `apps/web` | 站点目录；置空则只提供 API |
+| `PROXY_ALLOW_HOSTS` | 政府与教育域名 | 代理白名单（完整域名，逗号分隔） |
+| `SITE_URL` | `http://localhost:<port>` | **构建期**变量：sitemap / robots 的绝对地址。生产必须显式配 |
+| `TRUST_PROXY` | `false` | 反代信任：`true` / 跳数 / IP 列表 |
+| `COOKIE_SECURE` | 自动 | 会话 Cookie 的 `Secure` 标记；不填时按请求协议判断 |
+
+#### 换端口要 rebuilding 吗？
+
+**不用。** 站点在服务端取数时用的是**运行期**的 API 基址
+（`apps/web/src/lib/apiBase.ts` 从 `API_BASE_URL` / `PORT` 推导），
+跟着 `PORT` 一起变，所以 `PORT=8080 ./scripts/api.sh` 之后取数页照常工作。
+
+但有两件事是**构建期**产物，改了要重新 `npm run build`：
+
+- `SITE_URL`（sitemap.xml / robots.txt 里的绝对地址）；
+- 站点的静态页面本身。
+
+> 这一点过去是反的：`API_BASE_URL` 也被构建期内联，换端口会让
+> `/calendar/2026`、`/almanac/[date]` 等**所有取数页 404**（错误信息还误导成
+> 「没有这一页」）。现在 API 基址改为运行期推导，并有
+> `apps/web/test/apiBase.test.ts` 与 `test/port.test.ts` 守着。
+
+#### 反向代理
+
+服务前面有 nginx / CDN / 云负载均衡时，配上 `TRUST_PROXY`：
+
+```bash
+TRUST_PROXY=127.0.0.1,10.0.0.0/8
+```
+
+不配的话所有请求的来源 IP 都是反代自己的地址，全站共用一个限流桶——
+一个人就能让所有人 429。但**不要**无脑写 `TRUST_PROXY=true`：
+那等于把 `X-Forwarded-For` 交给客户端控制，每次请求换一个 XFF 就能拿到全新桶，
+限流直接失效。
+
+### 首次部署
+
+1. 复制 `.env.example` 为 `.env`，按需填写（至少 `MYSQL_URL` 或让它回退 SQLite）；
+2. `npm install && npm run build`；
+3. 启动后访问 `/init` 创建管理员账号并确认初始设置；
+4. 初始化完成后 `/init` 会被锁定。
+
+未初始化时，**所有页面**都会自动跳转到 `/init`（API 除外），
+`/api/v1/system/init` 与 `/api/v1/system/test-db` 也只在未初始化时可用。
+
 
 ### 假日数据刷新
 

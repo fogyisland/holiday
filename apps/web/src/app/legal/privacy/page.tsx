@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { LEGAL_PRIVACY_SECTIONS } from '@/lib/commerce';
-import { todayInShanghai } from '@/lib/date';
+import { CONTENT_LAST_UPDATED } from '@/lib/legal';
 
 export const metadata: Metadata = {
   title: '隐私政策',
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
   return (
     <div className="mx-auto max-w-3xl p-4 py-8">
       <h1 className="mb-2 text-3xl font-bold">隐私政策</h1>
-      <p className="mb-6 text-sm text-gray-600">最后更新：{todayInShanghai()}</p>
+      <p className="mb-6 text-sm text-gray-600">最后更新：{CONTENT_LAST_UPDATED}</p>
 
       {LEGAL_PRIVACY_SECTIONS.map((section) => (
         <section key={section.title} className="border-t border-season-border py-5 first:border-t-0">

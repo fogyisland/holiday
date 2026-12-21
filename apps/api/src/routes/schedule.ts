@@ -10,38 +10,46 @@ export default async function scheduleRoutes(
 ): Promise<void> {
   const { db } = opts;
 
-  app.post('/api/v1/schedule/month', async (req, reply) => {
-    const parsed = scheduleInputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.status(400).send({
-        error: {
-          code: 'INVALID_BODY',
-          message: parsed.error.issues[0]?.message ?? '参数无效',
-          requestId: req.id,
-        },
-      });
-    }
-    const input = parsed.data;
+  /**
+   * 排班同样是**纯计算**端点，耗时与「人数 × 天数 × 班次」成正比。
+   * 所以它有自己的限流档，参数里也有硬上限（见 `schemas/schedule.ts`）。
+   */
+  app.post(
+    '/api/v1/schedule/month',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const parsed = scheduleInputSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: {
+            code: 'INVALID_BODY',
+            message: parsed.error.issues[0]?.message ?? '参数无效',
+            requestId: req.id,
+          },
+        });
+      }
+      const input = parsed.data;
 
-    const monthPrefix = `${input.month}-`;
-    const outOfMonth = (input.requirements ?? []).find((r) => !r.date.startsWith(monthPrefix));
-    if (outOfMonth) {
-      return reply.status(400).send({
-        error: {
-          code: 'INVALID_RANGE',
-          message: `需求日期 ${outOfMonth.date} 不在 ${input.month} 月内`,
-          requestId: req.id,
-        },
-      });
-    }
+      const monthPrefix = `${input.month}-`;
+      const outOfMonth = (input.requirements ?? []).find((r) => !r.date.startsWith(monthPrefix));
+      if (outOfMonth) {
+        return reply.status(400).send({
+          error: {
+            code: 'INVALID_RANGE',
+            message: `需求日期 ${outOfMonth.date} 不在 ${input.month} 月内`,
+            requestId: req.id,
+          },
+        });
+      }
 
-    const result = generateSchedule(input);
-    reply.header('Cache-Control', 'no-store');
-    return {
-      data: result,
-      meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
-    };
-  });
+      const result = generateSchedule(input);
+      reply.header('Cache-Control', 'no-store');
+      return {
+        data: result,
+        meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+      };
+    },
+  );
 
   app.get('/api/v1/schedule/sample', async (req, reply) => {
     const query = req.query as { month?: string };

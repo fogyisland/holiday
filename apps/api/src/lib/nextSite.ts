@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { existsSync } from 'node:fs';
+import type { InitState } from './initState.js';
 
 /**
  * 把 Next.js 站点**嵌入同一个进程**，与 API 共用 :3000。
@@ -24,6 +25,8 @@ export interface NextSiteOptions {
   dev?: boolean;
   /** 站点构建目录不存在时是否直接抛错。默认 false——API 应当能独立启动。 */
   required?: boolean;
+  /** 初始化门禁：未初始化时页面统一跳转 `/init`，初始化后锁定 `/init`。 */
+  initState?: InitState;
 }
 
 /** Next.js 应用实例的最小形状。 */
@@ -46,6 +49,50 @@ const DELEGATED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as c
  */
 export function shouldDelegateToNext(path: string): boolean {
   return !path.startsWith('/api/');
+}
+
+/**
+ * 初始化门禁需要放行的静态资源。
+ *
+ * **精确匹配**而不是前缀匹配：过去用 `pathname.startsWith('/icon')`，
+ * 于是 `/iconanything` 也会被放行 —— 白名单式的判断一旦放宽，
+ * 就等于给未初始化的部署留了一条绕过门禁的路。
+ *
+ * 覆盖的是 Next 的 metadata 路由与常见图标：`app/icon.png` → `/icon.png`、
+ * `app/favicon.ico` → `/favicon.ico`、`app/robots.ts` → `/robots.txt`、
+ * `app/sitemap.ts` → `/sitemap.xml`。
+ */
+const STATIC_ASSET_PATHS = new Set([
+  '/favicon.ico',
+  '/icon',
+  '/icon.png',
+  '/icon.svg',
+  '/apple-icon.png',
+  '/apple-icon.svg',
+  '/opengraph-image',
+  '/manifest.webmanifest',
+  '/robots.txt',
+  '/sitemap.xml',
+]);
+
+/** 初始化门禁需要放行的静态资源前缀——否则 `/init` 页面的脚本与样式都加载不出来。 */
+function isStaticAsset(pathname: string): boolean {
+  if (pathname.startsWith('/_next/')) return true;
+  return STATIC_ASSET_PATHS.has(pathname);
+}
+
+/**
+ * 初始化门禁的跳转目标：
+ * - 未初始化时，除 `/init` 与静态资源外的页面全部跳转 `/init`；
+ * - 已初始化后，`/init` 被锁定，访问它跳转回默认首页 `/`。
+ * 返回 null 表示放行。
+ */
+export function initGateRedirect(pathname: string, initialized: boolean): string | null {
+  if (isStaticAsset(pathname)) return null;
+  if (!initialized) {
+    return pathname === '/init' ? null : '/init';
+  }
+  return pathname === '/init' ? '/' : null;
 }
 
 /**
@@ -97,7 +144,7 @@ export async function registerNextSite(
   app.route({
     method: [...DELEGATED_METHODS],
     url: '/*',
-    handler: (req: FastifyRequest, reply: FastifyReply) => {
+    handler: async (req: FastifyRequest, reply: FastifyReply) => {
       if (!shouldDelegateToNext(req.url)) {
         // Fastify 没有匹配的 API 路由 → 直接 404，绝不转交（见函数注释）。
         return reply.status(404).send({
@@ -107,6 +154,34 @@ export async function registerNextSite(
             requestId: req.id,
           },
         });
+      }
+      if (opts.initState) {
+        const pathname = req.url.split('?')[0] ?? '/';
+        // 静态资源**先判**：它跟初始化状态无关。
+        // 顺序反过来的话，每个 `/_next/**` 请求都会先 await 一次
+        // `isInitialized()`（两次数据库往返）—— 未初始化窗口期里，
+        // 刷静态资源就能把数据库连接池打满，反而把用户挡在 `/init` 门外。
+        if (!isStaticAsset(pathname)) {
+          const method = req.method.toUpperCase();
+          // 非 GET/HEAD 不能用 302 跳转：302 会让浏览器把 POST 降级成 GET
+          // 并丢掉请求体，Server Action 的语义直接被破坏。
+          if (method !== 'GET' && method !== 'HEAD') {
+            reply.header('Cache-Control', 'no-store');
+            reply.header('Retry-After', '5');
+            return reply.status(503).send({
+              error: {
+                code: 'NOT_INITIALIZED',
+                message: '系统尚未完成初始化，请先访问 /init 完成初始化后再试。',
+                requestId: req.id,
+              },
+            });
+          }
+          const target = initGateRedirect(pathname, await opts.initState.isInitialized());
+          if (target !== null) {
+            reply.header('Cache-Control', 'no-store');
+            return reply.redirect(target, 302);
+          }
+        }
       }
       // Next 直接往原始 socket 上写响应，Fastify 不再序列化。
       return handle(req.raw, reply.raw) as unknown as Promise<FastifyReply>;

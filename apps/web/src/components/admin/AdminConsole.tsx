@@ -1,14 +1,19 @@
-'use client';
+﻿'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { clearCurrentUserCache } from '@/lib/authClient';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { DataScrapingPanel } from '@/components/scraping/DataScrapingPanel';
+import { UsersTab } from '@/components/admin/tabs/UsersTab';
+import { AuditTab } from '@/components/admin/tabs/AuditTab';
+import { SessionsTab } from '@/components/admin/tabs/SessionsTab';
+import { SystemTab } from '@/components/admin/tabs/SystemTab';
+import { TabErrorBoundary } from '@/components/admin/TabErrorBoundary';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
 import type {
   ApiTokenInfo,
-  AuditLog,
   Lead,
   PensionBase,
   PublicUser,
@@ -26,11 +31,13 @@ type TabKey =
   | 'approvals'
   | 'tokens'
   | 'users'
+  | 'sessions'
   | 'scraping'
   | 'pension'
   | 'settings'
   | 'leads'
-  | 'audit';
+  | 'audit'
+  | 'system';
 
 interface OverviewData {
   initialized: boolean;
@@ -42,16 +49,24 @@ interface OverviewData {
   officialYears: number;
 }
 
+/**
+ * 后台模块清单。
+ *
+ * 覆盖平台标配的六类：**总览、账号（用户/会话）、凭据（Token/审批）、
+ * 审计、内容数据（抓取/社平）、系统设置与运行信息**。
+ */
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'overview', label: '总览' },
   { key: 'approvals', label: 'MCP / API 审批' },
   { key: 'tokens', label: 'Token 管理' },
   { key: 'users', label: '用户管理' },
+  { key: 'sessions', label: '会话管理' },
   { key: 'scraping', label: '数据抓取设置' },
   { key: 'pension', label: '社平/计发基数' },
   { key: 'settings', label: '系统设置' },
   { key: 'leads', label: '咨询线索' },
   { key: 'audit', label: '操作日志' },
+  { key: 'system', label: '系统信息' },
 ];
 
 export function AdminConsole() {
@@ -60,13 +75,13 @@ export function AdminConsole() {
   const [dbBackend, setDbBackend] = useState<'sqlite' | 'mysql'>('sqlite');
   const [user, setUser] = useState<PublicUser | null>(null);
   const [tab, setTab] = useState<TabKey>('overview');
+  /** 当前标签页的名字（错误边界用）。 */
+  const currentTabLabel = TABS.find((t) => t.key === tab)?.label ?? '模块';
 
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [applications, setApplications] = useState<TokenApplication[]>([]);
   const [tokens, setTokens] = useState<ApiTokenInfo[]>([]);
-  const [users, setUsers] = useState<PublicUser[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
-  const [logs, setLogs] = useState<AuditLog[]>([]);
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [pensionRegions, setPensionRegions] = useState<PensionBase[]>([]);
   const [regionDrafts, setRegionDrafts] = useState<Record<string, { year: number; wageBase: number; transitionCoeff: number }>>({});
@@ -114,52 +129,66 @@ export function AdminConsole() {
     }
   }, []);
 
+  /**
+   * 拉取总览 / 审批 / Token / 线索等数据。
+   *
+   * 过去用的是 `Promise.all`：**任何一个接口失败，整个函数就 reject**，
+   * 而调用方 `void loadAdminData()` 没有 catch —— 于是所有列表都停在初始的
+   * 空数组上，界面上显示「暂无申请记录 / 暂无线索记录」。
+   *
+   * 用户看到的是「数据库是空的」，真相却是「服务不可用」——
+   * 管理员据此判断业务状态会判断错。
+   *
+   * 现在改成 `Promise.allSettled`：每个板块独立取数、独立报错，
+   * 一个挂了不影响其它板块。
+   */
   const loadAdminData = useCallback(async () => {
-    const [ovRes, appRes, tokRes, usrRes, setRes, leadRes, logRes, penRes] = await Promise.all([
+    const results = await Promise.allSettled([
       fetch('/api/v1/admin/overview', { cache: 'no-store' }),
       fetch('/api/v1/admin/applications', { cache: 'no-store' }),
       fetch('/api/v1/admin/tokens', { cache: 'no-store' }),
-      fetch('/api/v1/admin/users', { cache: 'no-store' }),
-      fetch('/api/v1/admin/settings', { cache: 'no-store' }),
       fetch('/api/v1/admin/leads', { cache: 'no-store' }),
-      fetch('/api/v1/admin/audit-logs', { cache: 'no-store' }),
+      fetch('/api/v1/admin/settings', { cache: 'no-store' }),
       fetch('/api/v1/pension/regions', { cache: 'no-store' }),
     ]);
+    const failed: string[] = [];
 
-    if (ovRes.ok) {
-      const b = (await ovRes.json()) as { data: OverviewData };
-      setOverview(b.data);
+    const read = async (index: number, label: string): Promise<unknown | null> => {
+      const result = results[index];
+      if (!result || result.status === 'rejected') {
+        failed.push(label);
+        return null;
+      }
+      if (!result.value.ok) {
+        failed.push(label);
+        return null;
+      }
+      return result.value.json().catch(() => null);
+    };
+
+    const ovBody = (await read(0, '总览')) as { data?: OverviewData } | null;
+    if (ovBody?.data) setOverview(ovBody.data);
+
+    const appBody = (await read(1, '申请列表')) as { data?: { applications: TokenApplication[] } } | null;
+    if (appBody?.data) setApplications(appBody.data.applications);
+
+    const tokBody = (await read(2, 'Token 列表')) as { data?: { tokens: ApiTokenInfo[] } } | null;
+    if (tokBody?.data) setTokens(tokBody.data.tokens);
+
+    const leadBody = (await read(3, '咨询线索')) as { data?: { leads: Lead[] } } | null;
+    if (leadBody?.data) setLeads(leadBody.data.leads);
+
+    const setBody = (await read(4, '系统设置')) as { data?: { settings: SystemSettings } } | null;
+    if (setBody?.data) {
+      setSettings(setBody.data.settings);
+      setHostsText((setBody.data.settings.proxyAllowHosts ?? []).join(','));
     }
-    if (appRes.ok) {
-      const b = (await appRes.json()) as { data: { applications: TokenApplication[] } };
-      setApplications(b.data.applications);
-    }
-    if (tokRes.ok) {
-      const b = (await tokRes.json()) as { data: { tokens: ApiTokenInfo[] } };
-      setTokens(b.data.tokens);
-    }
-    if (usrRes.ok) {
-      const b = (await usrRes.json()) as { data: { users: PublicUser[] } };
-      setUsers(b.data.users);
-    }
-    if (setRes.ok) {
-      const b = (await setRes.json()) as { data: { settings: SystemSettings } };
-      setSettings(b.data.settings);
-      setHostsText((b.data.settings.proxyAllowHosts ?? []).join(','));
-    }
-    if (leadRes.ok) {
-      const b = (await leadRes.json()) as { data: { leads: Lead[] } };
-      setLeads(b.data.leads);
-    }
-    if (logRes.ok) {
-      const b = (await logRes.json()) as { data: { logs: AuditLog[] } };
-      setLogs(b.data.logs);
-    }
-    if (penRes.ok) {
-      const b = (await penRes.json()) as { data: { regions: PensionBase[] } };
-      setPensionRegions(b.data.regions);
+
+    const penBody = (await read(5, '社平数据')) as { data?: { regions: PensionBase[] } } | null;
+    if (penBody?.data) {
+      setPensionRegions(penBody.data.regions);
       const drafts: Record<string, { year: number; wageBase: number; transitionCoeff: number }> = {};
-      for (const r of b.data.regions) {
+      for (const r of penBody.data.regions) {
         drafts[r.regionCode] = {
           year: r.year,
           wageBase: r.wageBase,
@@ -167,6 +196,10 @@ export function AdminConsole() {
         };
       }
       setRegionDrafts(drafts);
+    }
+
+    if (failed.length > 0) {
+      setError(`以下板块读取失败：${failed.join('、')}。可能是服务暂时不可用，请点「刷新数据」重试。`);
     }
   }, []);
 
@@ -225,40 +258,6 @@ export function AdminConsole() {
     await loadAdminData();
   }
 
-  async function toggleUserStatus(u: PublicUser) {
-    setError(null);
-    const next = u.status === 'active' ? 'disabled' : 'active';
-    const res = await fetch(`/api/v1/admin/users/${u.id}/status`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: next }),
-    });
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    if (!res.ok) {
-      setError(body?.error?.message ?? '修改用户状态失败');
-      return;
-    }
-    setMessage(`用户 ${u.username} 已${next === 'active' ? '启用' : '禁用'}`);
-    await loadAdminData();
-  }
-
-  async function toggleUserRole(u: PublicUser) {
-    setError(null);
-    const next = u.role === 'admin' ? 'user' : 'admin';
-    const res = await fetch(`/api/v1/admin/users/${u.id}/role`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: next }),
-    });
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-    if (!res.ok) {
-      setError(body?.error?.message ?? '修改角色失败');
-      return;
-    }
-    setMessage(`用户 ${u.username} 角色已变更为 ${next}`);
-    await loadAdminData();
-  }
-
   async function savePensionRegion(region: PensionBase) {
     const draft = regionDrafts[region.regionCode];
     if (!draft) return;
@@ -298,6 +297,9 @@ export function AdminConsole() {
       body: JSON.stringify({
         siteName: settings.siteName,
         siteDescription: settings.siteDescription,
+        maintenanceMode: settings.maintenanceMode,
+        maintenanceNotice: settings.maintenanceNotice,
+        footerNote: settings.footerNote,
         allowRegistration: settings.allowRegistration,
         requireTokenForMcp: settings.requireTokenForMcp,
         anonymousRateLimit: settings.anonymousRateLimit,
@@ -307,6 +309,7 @@ export function AdminConsole() {
           .map((v) => v.trim())
           .filter(Boolean),
         govCnEnabled: settings.govCnEnabled,
+        defaultYears: settings.defaultYears,
       }),
     });
     const body = (await res.json().catch(() => null)) as {
@@ -324,6 +327,8 @@ export function AdminConsole() {
 
   async function logout() {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
+    // 登录态没了，清掉单例缓存，否则顶栏还显示「用户中心」。
+    clearCurrentUserCache();
     setUser(null);
   }
 
@@ -427,6 +432,8 @@ export function AdminConsole() {
             key={item.key}
             type="button"
             onClick={() => setTab(item.key)}
+            // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
+            aria-current={tab === item.key ? 'page' : undefined}
             className={cn(
               'rounded border px-3.5 py-1.5 text-sm transition',
               tab === item.key
@@ -482,6 +489,12 @@ export function AdminConsole() {
         </p>
       )}
 
+      {/*
+        每个标签页的内容包在**独立的**错误边界里（`key={tab}` 让切换标签时
+        重新挂载）。这样某个模块的数据格式出问题，不会把整个后台变成错误页 ——
+        管理员还能切到别的模块继续干活。
+      */}
+      <TabErrorBoundary key={tab} label={currentTabLabel}>
       {tab === 'overview' && overview && (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[
@@ -652,58 +665,9 @@ export function AdminConsole() {
         </section>
       )}
 
-      {tab === 'users' && (
-        <section className="rounded-lg border border-season-border bg-season-surface p-5">
-          <h2 className="mb-3 text-lg font-bold">用户管理</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-left text-sm">
-              <thead className="text-xs text-gray-600">
-                <tr>
-                  <th scope="col" className="py-2 pr-3 font-medium">用户名</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">邮箱</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">角色</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">状态</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">最近登录</th>
-                  <th scope="col" className="py-2 font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((u) => (
-                  <tr key={u.id} className="border-t border-season-border">
-                    <td className="py-2 pr-3 font-medium">{u.username}</td>
-                    <td className="py-2 pr-3 text-xs">{u.email}</td>
-                    <td className="py-2 pr-3 text-xs">{u.role === 'admin' ? '管理员' : '普通用户'}</td>
-                    <td className="py-2 pr-3 text-xs">{u.status === 'active' ? '正常' : '已禁用'}</td>
-                    <td className="py-2 pr-3 font-mono text-xs text-gray-600">{u.lastLoginAt || '—'}</td>
-                    <td className="flex gap-2 py-2">
-                      <button
-                        type="button"
-                        onClick={() => void toggleUserRole(u)}
-                        className={cn(
-                          'rounded border border-season-border px-2.5 py-1 text-xs hover:border-season-accent',
-                          FOCUS_RING,
-                        )}
-                      >
-                        {u.role === 'admin' ? '设为普通' : '设为管理'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void toggleUserStatus(u)}
-                        className={cn(
-                          'rounded border border-season-border px-2.5 py-1 text-xs hover:border-holiday-legal hover:text-holiday-legal',
-                          FOCUS_RING,
-                        )}
-                      >
-                        {u.status === 'active' ? '禁用' : '启用'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {tab === 'users' && <UsersTab />}
+
+      {tab === 'sessions' && <SessionsTab />}
 
       {tab === 'scraping' && (
         <section>
@@ -847,6 +811,50 @@ export function AdminConsole() {
                 className={INPUT_CLASS}
               />
             </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">页脚附加说明（备案号 / 联系方式）</span>
+              <input
+                value={settings.footerNote}
+                onChange={(e) =>
+                  setSettings((p) => (p ? { ...p, footerNote: e.target.value } : p))
+                }
+                placeholder="可留空"
+                className={INPUT_CLASS}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">
+                默认提供的年份（逗号分隔，影响万年历与节假日的默认范围）
+              </span>
+              <input
+                value={settings.defaultYears.join(',')}
+                onChange={(e) =>
+                  setSettings((p) =>
+                    p
+                      ? {
+                          ...p,
+                          defaultYears: e.target.value
+                            .split(/[,，\s]+/)
+                            .map((v) => Number(v.trim()))
+                            .filter((v) => Number.isInteger(v) && v >= 2000 && v <= 2100),
+                        }
+                      : p,
+                  )
+                }
+                className={INPUT_CLASS}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">维护模式公告（开启维护模式时展示）</span>
+              <textarea
+                value={settings.maintenanceNotice}
+                onChange={(e) =>
+                  setSettings((p) => (p ? { ...p, maintenanceNotice: e.target.value } : p))
+                }
+                rows={2}
+                className={INPUT_CLASS}
+              />
+            </label>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block text-sm">
                 <span className="mb-1 block font-medium">匿名 API 限流（次/分）</span>
@@ -880,6 +888,16 @@ export function AdminConsole() {
               </label>
             </div>
             <div className="flex flex-wrap gap-6 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={settings.maintenanceMode}
+                  onChange={(e) =>
+                    setSettings((p) => (p ? { ...p, maintenanceMode: e.target.checked } : p))
+                  }
+                />
+                维护模式（对访客显示公告，API 仍可用）
+              </label>
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -961,40 +979,10 @@ export function AdminConsole() {
         </section>
       )}
 
-      {tab === 'audit' && (
-        <section className="rounded-lg border border-season-border bg-season-surface p-5">
-          <h2 className="mb-3 text-lg font-bold">操作日志</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-left text-sm">
-              <thead className="text-xs text-gray-600">
-                <tr>
-                  <th scope="col" className="py-2 pr-3 font-medium">时间</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">操作人</th>
-                  <th scope="col" className="py-2 pr-3 font-medium">动作</th>
-                  <th scope="col" className="py-2 font-medium">详情</th>
-                </tr>
-              </thead>
-              <tbody>
-                {logs.map((log) => (
-                  <tr key={log.id} className="border-t border-season-border">
-                    <td className="py-2 pr-3 font-mono text-xs text-gray-600">{log.createdAt}</td>
-                    <td className="py-2 pr-3 text-xs">{log.actorName || 'system'}</td>
-                    <td className="py-2 pr-3 font-mono text-xs">{log.action}</td>
-                    <td className="py-2 text-xs text-gray-700">{log.detail || '—'}</td>
-                  </tr>
-                ))}
-                {logs.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="py-3 text-sm text-gray-600">
-                      暂无操作日志。
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {tab === 'audit' && <AuditTab />}
+
+      {tab === 'system' && <SystemTab />}
+      </TabErrorBoundary>
     </div>
   );
 }

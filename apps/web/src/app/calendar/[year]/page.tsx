@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarYearGrid } from '@/components/calendar/perpetual/CalendarYearGrid';
 import { fetchCalendar } from '@/lib/api';
+import { tryLoad } from '@/lib/errors';
+import { UpstreamUnavailable } from '@/components/common/UpstreamUnavailable';
 import { isSupportedCalendarYear, monthPath } from '@/lib/calendar';
 import { todayInShanghai } from '@/lib/date';
 import { cn } from '@/lib/utils';
@@ -45,8 +47,17 @@ export default async function CalendarYearPage({
     notFound();
   }
 
-  const res = await fetchCalendar(yearNum).catch(() => null);
-  if (!res || res.data.days.length === 0) {
+  // 取数失败分两种：上游挂了 → 渲染降级面板；上游说了「这段时间没数据」→ 404。
+  // 绝不能把两者都变成 404——那是把「服务挂了」伪装成「没有这一页」。
+  const res = await tryLoad(fetchCalendar(yearNum));
+  if (!res) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 py-8">
+        <UpstreamUnavailable />
+      </div>
+    );
+  }
+  if (res.data.days.length === 0) {
     notFound();
   }
 

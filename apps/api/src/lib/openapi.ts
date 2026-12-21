@@ -19,6 +19,7 @@ export interface OpenApiOptions {
 interface PathItem {
   get?: OperationObject;
   post?: OperationObject;
+  delete?: OperationObject;
 }
 
 interface OperationObject {
@@ -150,23 +151,6 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
         summary: '传统节日元数据清单',
         operationId: 'getHolidaysMetaList',
         responses: { '200': ok('#/components/schemas/HolidaysMetaList') },
-      },
-    },
-    '/holidays/meta/{id}': {
-      get: {
-        tags: ['节假日'],
-        summary: '单个传统节日元数据',
-        operationId: 'getHolidaysMeta',
-        parameters: [
-          {
-            name: 'id',
-            in: 'path',
-            required: true,
-            description: '节日标识，如 spring-festival。',
-            schema: { type: 'string' },
-          },
-        ],
-        responses: { '200': ok('#/components/schemas/HolidaysMeta'), '404': ERROR_RESPONSE },
       },
     },
     '/almanac': {
@@ -442,6 +426,295 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
     },
   };
 
+  /* ------------------------------------------------------------------ *
+   * 认证 / 账号 / 系统
+   *
+   * 这些端点过去**没有**写进 OpenAPI —— 文档只覆盖了「数据类」端点。
+   * 后果是：接入方按 OpenAPI 生成客户端时，登录、注册、申请 Token 这些
+   * 必需的一步全都缺失，只能去翻源码；而 README 的接口表也少了它们。
+   *
+   * 现在补齐，并且**只描述真实存在的路由**（过去文档里还写着
+   * `/holidays/meta/{id}` —— 那个接口根本不存在，调用只会得到 404）。
+   * ------------------------------------------------------------------ */
+
+  paths['/auth/register'] = {
+    post: {
+      tags: ['账号'],
+      summary: '注册普通用户',
+      description:
+        '系统尚未初始化时拒绝注册（应先走 `/init` 创建管理员）。' +
+        '公开注册是否开启由系统设置决定。',
+      operationId: 'register',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                username: { type: 'string', minLength: 2, maxLength: 40 },
+                email: { type: 'string', format: 'email' },
+                password: { type: 'string', minLength: 6, maxLength: 128 },
+              },
+              required: ['username', 'email', 'password'],
+            },
+          },
+        },
+      },
+      responses: {
+        '201': ok('#/components/schemas/UserEnvelope'),
+        '400': ERROR_RESPONSE,
+        '403': ERROR_RESPONSE,
+        '409': ERROR_RESPONSE,
+      },
+    },
+  };
+
+  paths['/auth/login'] = {
+    post: {
+      tags: ['账号'],
+      summary: '登录',
+      description: '成功后下发会话 Cookie（HttpOnly、SameSite=Lax）。',
+      operationId: 'login',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                login: { type: 'string', description: '用户名或邮箱' },
+                password: { type: 'string' },
+              },
+              required: ['login', 'password'],
+            },
+          },
+        },
+      },
+      responses: {
+        '200': ok('#/components/schemas/UserEnvelope'),
+        '400': ERROR_RESPONSE,
+        '401': ERROR_RESPONSE,
+        '403': ERROR_RESPONSE,
+      },
+    },
+  };
+
+  paths['/auth/logout'] = {
+    post: {
+      tags: ['账号'],
+      summary: '登出',
+      description: '删除当前会话并清除 Cookie。',
+      operationId: 'logout',
+      responses: { '200': ok('#/components/schemas/OkEnvelope') },
+    },
+  };
+
+  paths['/auth/me'] = {
+    get: {
+      tags: ['账号'],
+      summary: '当前登录用户',
+      operationId: 'getCurrentUser',
+      responses: {
+        '200': ok('#/components/schemas/UserEnvelope'),
+        '401': ERROR_RESPONSE,
+      },
+    },
+  };
+
+  paths['/auth/password'] = {
+    post: {
+      tags: ['账号'],
+      summary: '修改自己的密码',
+      description: '需要当前密码。改完立刻吊销该用户的全部会话（含当前这次），需要重新登录。',
+      operationId: 'changeOwnPassword',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                currentPassword: { type: 'string' },
+                newPassword: { type: 'string', minLength: 8, maxLength: 128 },
+              },
+              required: ['currentPassword', 'newPassword'],
+            },
+          },
+        },
+      },
+      responses: {
+        '200': ok('#/components/schemas/OkEnvelope'),
+        '400': ERROR_RESPONSE,
+        '401': ERROR_RESPONSE,
+        '503': ERROR_RESPONSE,
+      },
+    },
+  };
+
+  paths['/me/applications'] = {
+    get: {
+      tags: ['账号'],
+      summary: '我的 Token 申请',
+      operationId: 'listMyApplications',
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+    },
+    post: {
+      tags: ['账号'],
+      summary: '申请 Token',
+      description: '申请需管理员审批；通过后才能用 Token 调用受保护端点。',
+      operationId: 'createApplication',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                kind: { type: 'string', enum: ['api', 'mcp', 'both'] },
+                name: { type: 'string' },
+                purpose: { type: 'string' },
+                requestedRateLimit: { type: 'integer' },
+              },
+              required: ['kind', 'name', 'purpose'],
+            },
+          },
+        },
+      },
+      responses: { '201': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+    },
+  };
+
+  paths['/me/tokens'] = {
+    get: {
+      tags: ['账号'],
+      summary: '我的 Token',
+      operationId: 'listMyTokens',
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+    },
+  };
+
+  paths['/me/tokens/{id}/revoke'] = {
+    post: {
+      tags: ['账号'],
+      summary: '吊销我的 Token',
+      operationId: 'revokeMyToken',
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description: 'Token 标识',
+          schema: { type: 'string' },
+        },
+      ],
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE, '404': ERROR_RESPONSE },
+    },
+  };
+
+  paths['/me/records'] = {
+    get: {
+      tags: ['账号'],
+      summary: '我的测算记录',
+      operationId: 'listMyRecords',
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+    },
+    post: {
+      tags: ['账号'],
+      summary: '保存测算记录',
+      operationId: 'saveMyRecord',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                kind: { type: 'string', enum: ['pay', 'pension', 'schedule', 'timetable', 'subjects'] },
+                title: { type: 'string' },
+                payload: { type: 'object' },
+              },
+              required: ['kind', 'title'],
+            },
+          },
+        },
+      },
+      responses: { '201': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+    },
+  };
+
+  paths['/me/records/{id}'] = {
+    delete: {
+      tags: ['账号'],
+      summary: '删除测算记录',
+      operationId: 'deleteMyRecord',
+      parameters: [
+        { name: 'id', in: 'path', required: true, description: '记录标识', schema: { type: 'string' } },
+      ],
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE, '404': ERROR_RESPONSE },
+    },
+  };
+
+  paths['/system/status'] = {
+    get: {
+      tags: ['系统'],
+      summary: '系统状态',
+      description: '是否已初始化、站点名称、注册与 MCP 门禁开关、限流数值、当前数据库后端。',
+      operationId: 'getSystemStatus',
+      responses: { '200': ok('#/components/schemas/OkEnvelope') },
+    },
+  };
+
+  paths['/system/init'] = {
+    post: {
+      tags: ['系统'],
+      summary: '系统初始化',
+      description:
+        '仅在系统尚未初始化时可用（无用户、且未设置初始化标记）。' +
+        '创建首个管理员账号并写入初始设置；完成后 `/init` 页面被锁定。',
+      operationId: 'initSystem',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                username: { type: 'string', minLength: 2, maxLength: 40 },
+                email: { type: 'string', format: 'email' },
+                password: { type: 'string', minLength: 6, maxLength: 128 },
+                siteName: { type: 'string' },
+                siteDescription: { type: 'string' },
+                allowRegistration: { type: 'boolean' },
+                requireTokenForMcp: { type: 'boolean' },
+                anonymousRateLimit: { type: 'integer' },
+                keyedRateLimit: { type: 'integer' },
+                proxyAllowHosts: { type: 'array', items: { type: 'string' } },
+                govCnEnabled: { type: 'boolean' },
+              },
+              required: ['username', 'email', 'password'],
+            },
+          },
+        },
+      },
+      responses: {
+        '201': ok('#/components/schemas/UserEnvelope'),
+        '400': ERROR_RESPONSE,
+        '409': ERROR_RESPONSE,
+      },
+    },
+  };
+
+  paths['/pension/regions'] = {
+    get: {
+      tags: ['养老金'],
+      summary: '各地区计发基数与过渡系数',
+      description: '省级的养老金计发基数参考值与过渡性养老金系数。',
+      operationId: 'listPensionRegions',
+      responses: { '200': ok('#/components/schemas/OkEnvelope') },
+    },
+  };
+
   if (options.apiKeysConfigured) {
     paths['/proxy'] = {
       get: {
@@ -534,6 +807,391 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
         responses: { '200': ok('#/components/schemas/LeadList'), '401': ERROR_RESPONSE, '403': ERROR_RESPONSE },
       },
     };
+
+    // ---- 后台其余端点 ----
+    // 过去只写了 4 个（holiday-status / holiday-refresh / holiday-import / leads），
+    // 实际后台还有十几个。接入方按文档生成客户端时会缺一截。
+    const adminPaths: PathItem[] = [
+      {
+        get: {
+          tags: ['后台'],
+          summary: '后台总览',
+          operationId: 'getAdminOverview',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        get: {
+          tags: ['后台'],
+          summary: 'Token 申请列表',
+          operationId: 'listAdminApplications',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        get: {
+          tags: ['后台'],
+          summary: '操作审计日志',
+          operationId: 'listAuditLogs',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        get: {
+          tags: ['后台'],
+          summary: '系统设置',
+          operationId: 'getAdminSettings',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        post: {
+          tags: ['后台'],
+          summary: '修改系统设置',
+          description: '代理白名单只接受完整域名，不接受通配符、IP 或裸顶级域。',
+          operationId: 'updateAdminSettings',
+          security: [{ ApiKeyAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    siteName: { type: 'string' },
+                    siteDescription: { type: 'string' },
+                    allowRegistration: { type: 'boolean' },
+                    requireTokenForMcp: { type: 'boolean' },
+                    anonymousRateLimit: { type: 'integer' },
+                    keyedRateLimit: { type: 'integer' },
+                    proxyAllowHosts: { type: 'array', items: { type: 'string' } },
+                    govCnEnabled: { type: 'boolean' },
+                    defaultYears: { type: 'array', items: { type: 'integer' } },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        get: {
+          tags: ['后台'],
+          summary: 'Token 列表',
+          operationId: 'listAdminTokens',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+      {
+        get: {
+          tags: ['后台'],
+          summary: '用户列表',
+          operationId: 'listAdminUsers',
+          security: [{ ApiKeyAuth: [] }],
+          responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+        },
+      },
+    ];
+    const adminPathNames = [
+      '/admin/overview',
+      '/admin/applications',
+      '/admin/audit-logs',
+      '/admin/settings',
+      '/admin/settings',
+      '/admin/tokens',
+      '/admin/users',
+    ];
+    adminPathNames.forEach((name, index) => {
+      paths[name] = adminPaths[index]!;
+    });
+
+    paths['/proxy/hosts'] = {
+      get: {
+        tags: ['代理'],
+        summary: '当前生效的代理白名单',
+        description:
+          '运维端点：需要 API Key 或管理员会话。' +
+          '默认那几条是公开的政府域名，但运维可能往白名单里加自己的内网主机名 —— ' +
+          '公开可读等于把内部基础设施的名字送出去。',
+        operationId: 'listProxyHosts',
+        security: [{ ApiKeyAuth: [] }],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/sessions'] = {
+      get: {
+        tags: ['后台'],
+        summary: '活跃会话列表',
+        description: '会话令牌在库里只存哈希，这里展示的也是哈希前缀，不泄露令牌本身。',
+        operationId: 'listAdminSessions',
+        security: [{ ApiKeyAuth: [] }],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/sessions/revoke'] = {
+      post: {
+        tags: ['后台'],
+        summary: '吊销会话',
+        description: '给 userId 吊销该用户全部会话；给 sessionId 吊销单个会话。',
+        operationId: 'revokeAdminSessions',
+        security: [{ ApiKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  userId: { type: 'string' },
+                  sessionId: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/system/purge-sessions'] = {
+      post: {
+        tags: ['后台'],
+        summary: '清理过期会话',
+        description: '会话表会随登录次数增长，需要定期清理已过期的。',
+        operationId: 'purgeExpiredSessions',
+        security: [{ ApiKeyAuth: [] }],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/system-info'] = {
+      get: {
+        tags: ['后台'],
+        summary: '系统信息',
+        description: '版本、运行时长、内存占用、数据库后端、当前生效的限流与开关。密钥类配置只显示「是否已配置」。',
+        operationId: 'getSystemInfo',
+        security: [{ ApiKeyAuth: [] }],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/applications/{id}/review'] = {
+      post: {
+        tags: ['后台'],
+        summary: '审批 Token 申请',
+        operationId: 'reviewApplication',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: '申请标识', schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  action: { type: 'string', enum: ['approve', 'reject'] },
+                  note: { type: 'string' },
+                  rateLimit: { type: 'integer' },
+                },
+                required: ['action'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/tokens/{id}/revoke'] = {
+      post: {
+        tags: ['后台'],
+        summary: '吊销 Token',
+        operationId: 'revokeAdminToken',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: 'Token 标识', schema: { type: 'string' } },
+        ],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE, '404': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/users/{id}/status'] = {
+      post: {
+        tags: ['后台'],
+        summary: '启用 / 禁用用户',
+        operationId: 'setUserStatus',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: '用户标识', schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { status: { type: 'string', enum: ['active', 'disabled'] } },
+                required: ['status'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/users/{id}/role'] = {
+      post: {
+        tags: ['后台'],
+        summary: '设置用户角色',
+        operationId: 'setUserRole',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: '用户标识', schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { role: { type: 'string', enum: ['user', 'admin'] } },
+                required: ['role'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/users/{id}/password'] = {
+      post: {
+        tags: ['后台'],
+        summary: '重置用户密码',
+        description: '重置后立即吊销该用户的全部会话。没有这个接口，密码泄露就只能进数据库改。',
+        operationId: 'resetUserPassword',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: '用户标识', schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { newPassword: { type: 'string', minLength: 8, maxLength: 128 } },
+                required: ['newPassword'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/users/{id}/sessions/revoke'] = {
+      post: {
+        tags: ['后台'],
+        summary: '吊销用户的全部会话',
+        operationId: 'revokeUserSessions',
+        security: [{ ApiKeyAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, description: '用户标识', schema: { type: 'string' } },
+        ],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE, '404': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/pension-bases'] = {
+      post: {
+        tags: ['后台'],
+        summary: '维护地区计发基数',
+        operationId: 'upsertPensionBase',
+        security: [{ ApiKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  regionCode: { type: 'string' },
+                  regionName: { type: 'string' },
+                  year: { type: 'integer' },
+                  wageBase: { type: 'number' },
+                  transitionCoeff: { type: 'number' },
+                },
+                required: ['regionCode', 'year', 'wageBase'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/pension-bases/import-text'] = {
+      post: {
+        tags: ['后台'],
+        summary: '批量导入地区计发基数',
+        operationId: 'importPensionBases',
+        security: [{ ApiKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { text: { type: 'string' } },
+                required: ['text'],
+              },
+            },
+          },
+        },
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '400': ERROR_RESPONSE, '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/system/test-db'] = {
+      post: {
+        tags: ['系统'],
+        summary: '测试数据库连通性',
+        description:
+          '仅在系统尚未初始化时可用。**只连接本服务已配置的那个数据库**' +
+          '（`MYSQL_URL` / `MYSQL_HOST`），不接受在请求里指定目标主机 —— ' +
+          '全新部署时该端点对外公开，能指定目标就等于内网扫描器与数据库爆破口。',
+        operationId: 'testDatabase',
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { initSchema: { type: 'boolean' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': ok('#/components/schemas/OkEnvelope'),
+          '400': ERROR_RESPONSE,
+          '409': ERROR_RESPONSE,
+          '502': ERROR_RESPONSE,
+        },
+      },
+    };
   }
 
   return {
@@ -563,7 +1221,10 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
       { name: '薪酬', description: '加班工资估算' },
       { name: '养老金', description: '基本养老金测算与法定退休年龄推算' },
       { name: '商务', description: '商务咨询线索' },
-      { name: '系统', description: '健康检查' },
+      { name: '账号', description: '注册、登录、会话与 Token 申请' },
+      { name: '后台', description: '管理员接口（需 API Key 或管理员会话）' },
+      { name: '代理', description: '面向境外采集器的全站代理' },
+      { name: '系统', description: '健康检查与初始化' },
     ],
     components: {
       securitySchemes: {
@@ -577,6 +1238,46 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
         },
       },
       schemas: {
+        /**
+         * 通用响应体。
+         *
+         * 一些端点（后台总览、Token 列表、审计日志等）的 `data` 形状随
+         * 端点而变，与其给每个都造一个 schema（很快就和实现对不上），
+         * 不如明确写成「对象」并说明。
+         */
+        OkEnvelope: {
+          type: 'object',
+          description: '成功响应；`data` 的具体形状随端点而异。',
+          properties: { data: { type: 'object' }, meta: { $ref: '#/components/schemas/Meta' } },
+          required: ['data', 'meta'],
+        },
+        /** 用户信息（不含密码哈希）。 */
+        UserEnvelope: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'object',
+              properties: {
+                user: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    username: { type: 'string' },
+                    email: { type: 'string' },
+                    role: { type: 'string', enum: ['user', 'admin'] },
+                    status: { type: 'string', enum: ['active', 'disabled'] },
+                    createdAt: { type: 'string' },
+                    lastLoginAt: { type: ['string', 'null'] },
+                  },
+                  required: ['id', 'username', 'email', 'role', 'status'],
+                },
+              },
+              required: ['user'],
+            },
+            meta: { $ref: '#/components/schemas/Meta' },
+          },
+          required: ['data', 'meta'],
+        },
         Meta: {
           type: 'object',
           properties: {
