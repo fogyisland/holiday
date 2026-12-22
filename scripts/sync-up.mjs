@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readEnvValue } from './env-utils.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '..');
@@ -103,6 +104,11 @@ function copyPackage(files) {
 
 function main() {
   console.log(`[sync-up] 项目根目录：${root}`);
+  // Next 构建期的 SITE_URL 从根目录 .env 读取，避免每次同步后 canonical / sitemap 回退到 localhost
+  if (!process.env.SITE_URL) {
+    const siteUrl = readEnvValue(root, 'SITE_URL');
+    if (siteUrl) process.env.SITE_URL = siteUrl;
+  }
   runGate();
 
   const files = listSourceFiles();

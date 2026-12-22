@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { DEFAULT_PORT } from '@holiday/shared/port';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
+import { AppChrome } from '@/components/layout/AppChrome';
 import { todayInShanghai } from '@/lib/date';
 import { getSolarTerm, solarTermCssVars, type SolarTerm } from '@/lib/solarTerms';
 import './globals.css';
@@ -85,9 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
         />
-        <Header />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <AppChrome>{children}</AppChrome>
       </body>
     </html>
   );

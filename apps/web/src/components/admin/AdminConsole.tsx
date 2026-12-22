@@ -391,22 +391,67 @@ export function AdminConsole() {
     );
   }
 
-  // 3) 管理员后台主体
+  // 3) 管理员后台独立布局：左侧模块导航 + 右侧内容区
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-season-border bg-season-surface px-5 py-3">
-        <p className="text-sm text-gray-700">
-          当前管理员：<strong className="text-gray-900">{user.username}</strong>（{user.email}）
-          <span className="ml-2 rounded bg-season-bg px-2 py-0.5 font-mono text-xs text-gray-700">
-            数据库：{dbBackend === 'mysql' ? 'MySQL' : 'SQLite'}
-          </span>
-        </p>
-        <div className="flex gap-2">
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <aside className="w-full shrink-0 lg:sticky lg:top-24 lg:w-60">
+        <div className="rounded-xl border border-season-border bg-season-surface p-3 shadow-sm">
+          <div className="mb-3 flex items-center gap-2.5 border-b border-season-border px-1 pb-3">
+            <span
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-holiday-legal/10 text-sm font-bold text-holiday-legal"
+            >
+              {user.username.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-season-text">{user.username}</p>
+              <p className="truncate text-xs text-gray-600">
+                管理员 · {dbBackend === 'mysql' ? 'MySQL' : 'SQLite'}
+              </p>
+            </div>
+          </div>
+          <nav
+            aria-label="后台模块"
+            className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1"
+          >
+            {TABS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key)}
+                // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
+                aria-current={tab === item.key ? 'page' : undefined}
+                className={cn(
+                  'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition',
+                  tab === item.key
+                    ? 'bg-season-accent font-semibold text-white shadow-sm'
+                    : 'text-gray-700 hover:bg-season-bg hover:text-season-text',
+                  FOCUS_RING,
+                )}
+              >
+                <span className="truncate">{item.label}</span>
+                {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 py-0.5 text-[11px] leading-none',
+                      tab === item.key
+                        ? 'bg-season-surface/25 text-white'
+                        : 'bg-holiday-legal/10 text-holiday-legal',
+                    )}
+                  >
+                    {overview.pendingApplications}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
             onClick={() => void loadAdminData()}
             className={cn(
-              'rounded border border-season-border px-3 py-1.5 text-xs transition hover:border-season-accent',
+              'flex-1 rounded-md border border-season-border bg-season-surface px-3 py-2 text-xs text-gray-700 transition hover:border-season-accent hover:text-season-accent',
               FOCUS_RING,
             )}
           >
@@ -416,41 +461,24 @@ export function AdminConsole() {
             type="button"
             onClick={() => void logout()}
             className={cn(
-              'rounded border border-season-border px-3 py-1.5 text-xs transition hover:border-holiday-legal hover:text-holiday-legal',
+              'flex-1 rounded-md border border-season-border bg-season-surface px-3 py-2 text-xs text-gray-700 transition hover:border-holiday-legal hover:text-holiday-legal',
               FOCUS_RING,
             )}
           >
             退出登录
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* 标签导航 */}
-      <nav aria-label="后台模块" className="flex flex-wrap gap-2">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
-            aria-current={tab === item.key ? 'page' : undefined}
-            className={cn(
-              'rounded border px-3.5 py-1.5 text-sm transition',
-              tab === item.key
-                ? 'border-holiday-legal bg-holiday-legal font-semibold text-white'
-                : 'border-season-border bg-season-surface text-gray-700 hover:border-season-accent',
-              FOCUS_RING,
-            )}
-          >
-            {item.label}
-            {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
-              <span className="ml-1.5 rounded-full bg-season-surface/25 px-1.5 py-0.5 text-xs">
-                {overview.pendingApplications}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
+      <div className="min-w-0 flex-1 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-bold text-season-text">后台管理</h1>
+            <p className="mt-0.5 text-xs text-gray-600">
+              当前模块：{currentTabLabel} · {user.email}
+            </p>
+          </div>
+        </div>
 
       {issuedSecret && (
         <div className="rounded-lg border-2 border-holiday-yi bg-holiday-yi/5 p-4">
@@ -983,6 +1011,7 @@ export function AdminConsole() {
 
       {tab === 'system' && <SystemTab />}
       </TabErrorBoundary>
+      </div>
     </div>
   );
 }

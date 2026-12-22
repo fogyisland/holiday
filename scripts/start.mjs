@@ -13,6 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readEnvValue } from './env-utils.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '..');
@@ -188,6 +189,10 @@ function isWebBuilt(webAppDir) {
 }
 
 function main() {
+  if (!process.env.SITE_URL) {
+    const siteUrl = readEnvValue(root, 'SITE_URL');
+    if (siteUrl) process.env.SITE_URL = siteUrl;
+  }
   ensureBuildArtifacts();
   const env = buildEnv();
 
