@@ -232,13 +232,15 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
          VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
         ['system.initialized', JSON.stringify(false), updatedBy],
       );
-      const rows = await q<Array<{ affectedRows?: number }>>(
+      const result = await q<{ affectedRows?: number } | Array<{ affectedRows?: number }>>(
         `UPDATE system_settings
             SET value = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
           WHERE \`key\` = ? AND (value IS NULL OR value != ?)`,
         [JSON.stringify(true), updatedBy, 'system.initialized', JSON.stringify(true)],
       );
-      return Number(rows[0]?.affectedRows ?? 0) > 0;
+      // mysql2 对 UPDATE 返回 ResultSetHeader 对象（不是行数组）；SQLite 适配器才返回数组。
+      const affected = Array.isArray(result) ? result[0]?.affectedRows : result?.affectedRows;
+      return Number(affected ?? 0) > 0;
     },
     async transaction<T>(fn: () => Promise<T>): Promise<T> {
       // 嵌套事务：直接复用外层连接，避免隐式提交破坏原子性。

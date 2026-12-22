@@ -68,6 +68,23 @@ describe('MySQL query adapter', () => {
     expect(calls[0]?.sql).toContain('WHERE date >= ? AND date <= ?');
   });
 
+  it('claimInitialization 正确读取 mysql2 UPDATE 返回的 affectedRows 对象', async () => {
+    let updateAffected = 1;
+    const pool = {
+      async query(sql: string) {
+        if (sql.includes('UPDATE system_settings')) {
+          return [{ affectedRows: updateAffected, warningStatus: 0 }, []];
+        }
+        return [{ affectedRows: 0 }, []];
+      },
+      async end() {},
+    };
+    const db = createMysqlQueries(pool);
+    expect(await db.claimInitialization('system-init')).toBe(true);
+    updateAffected = 0;
+    expect(await db.claimInitialization('system-init')).toBe(false);
+  });
+
   it('commits a successful transaction and rolls back on failure', async () => {
     const { pool, calls } = poolStub();
     const db = createMysqlQueries(pool);
