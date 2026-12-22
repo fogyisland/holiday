@@ -370,12 +370,26 @@ TRUST_PROXY=127.0.0.1,10.0.0.0/8
 那等于把 `X-Forwarded-For` 交给客户端控制，每次请求换一个 XFF 就能拿到全新桶，
 限流直接失效。
 
+### 本地打包同步（`up/holiday/`）
+
+```bash
+npm run sync:up     # 先跑 build / lint / typecheck / test 质量门禁，通过后打包到 up/holiday/
+```
+
+脚本 `scripts/sync-up.mjs` 只有在四项本地验证全部通过后才会清空并重建
+`up/holiday/`（部署目录，已在 `.gitignore` 中忽略，不进版本库）。
+服务器端只需在部署目录执行 `npm ci && npm run build && npm run start`。
+
 ### 首次部署
 
 1. 复制 `.env.example` 为 `.env`，按需填写（至少 `MYSQL_URL` 或让它回退 SQLite）；
 2. `npm install && npm run build`；
 3. 启动后访问 `/init` 创建管理员账号并确认初始设置；
 4. 初始化完成后 `/init` 会被锁定。
+
+> 运维探针：`GET /api/v1/health` 只检查进程存活（不访问数据库）；
+> `GET /api/v1/health/ready` 会真实查询数据库，不可用或超时（2s）返回 503。
+> 密码统一至少 8 位；同一登录名连续失败 5 次后进入指数退避（429 + `Retry-After`）。
 
 未初始化时，**所有页面**都会自动跳转到 `/init`（API 除外），
 `/api/v1/system/init` 与 `/api/v1/system/test-db` 也只在未初始化时可用。

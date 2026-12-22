@@ -18,3 +18,5 @@ coverage/
 *.tsbuildinfo
 # next 自动生成，随 next 版本变化，不该进版本库
 next-env.d.ts
+# 本地部署包（由 npm run sync:up 生成，仅用于同步到服务器，不进版本库）
+up/holiday/

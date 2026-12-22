@@ -19,6 +19,7 @@
     "test:watch": "npm run test:watch --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "sync:up": "node scripts/sync-up.mjs",
     "dev": "npm run dev --workspaces --parallel"
   },
   "devDependencies": {
