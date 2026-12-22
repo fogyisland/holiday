@@ -321,8 +321,19 @@ API 默认端口、Next 的 `API_BASE_URL` / `SITE_URL`、启动脚本都从那�
 ### 运行（对外统一入口 :3856，单进程）
 
 ```bash
-./scripts/api.sh        # 本地 / systemd / 直接调用（无需 Docker）
+npm start               # 跨平台启动入口（等价于 api.sh，自动补齐缺失的 dist）
+./scripts/api.sh        # Linux / macOS 的 bash 入口（本地 / systemd / 直接调用，无需 Docker）
 ```
+
+`npm start`（`scripts/start.mjs`）会以仓库根目录为工作目录，读取根目录 `.env`，
+未设置时补齐 `PORT`（取 `package.json` 的 `config.port`）、`HOST`、`LOG_LEVEL`、
+`WEB_APP_DIR`、`DB_PATH` 默认值；缺少 `node_modules` 会先 `npm ci`，缺少
+`packages/shared|db` 或 `apps/api` 的构建产物会自动构建，站点未构建时只提供 API。
+收到 `SIGINT` / `SIGTERM` 时会把信号交给服务进程并等待优雅停机完成。
+
+Windows 下可用 `powershell -ExecutionPolicy Bypass -File scripts\start-service.ps1`
+在后台隐藏启动（端口已监听时自动跳过），日志写入 `logs/service.out.log` 与
+`logs/service.err.log`；把该命令放入当前用户的「启动」文件夹快捷方式即可登录自启。
 
 环境变量（完整清单见 `.env.example`）：
 
