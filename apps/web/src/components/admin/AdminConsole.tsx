@@ -74,12 +74,147 @@ const TABS: ReadonlyArray<{ key: TabKey; label: string; group: string }> = [
 
 const TAB_GROUPS = Array.from(new Set(TABS.map((item) => item.group)));
 
+/** 管理端侧边栏图标（内联 SVG，避免引入图标库依赖）。 */
+function TabIcon({ name }: { name: TabKey }) {
+  const paths: Record<TabKey, React.ReactNode> = {
+    overview: (
+      <>
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </>
+    ),
+    approvals: (
+      <>
+        <path d="M9 11l3 3 8-8" />
+        <path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" />
+      </>
+    ),
+    tokens: (
+      <>
+        <circle cx="7.5" cy="15.5" r="4.5" />
+        <path d="M11 12l9-9" />
+        <path d="M17 6l3 3" />
+        <path d="M14 9l2 2" />
+      </>
+    ),
+    users: (
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </>
+    ),
+    sessions: (
+      <>
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M8 21h8" />
+        <path d="M12 17v4" />
+      </>
+    ),
+    leads: (
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    ),
+    scraping: (
+      <>
+        <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" />
+        <path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" />
+        <path d="M3 21v-5h5" />
+        <path d="M21 3v5h-5" />
+      </>
+    ),
+    pension: (
+      <>
+        <rect x="4" y="2" width="16" height="20" rx="2" />
+        <path d="M8 7h8" />
+        <path d="M8 11h3" />
+        <path d="M13 11h3" />
+        <path d="M8 15h3" />
+        <path d="M13 15h3" />
+        <path d="M8 18h8" />
+      </>
+    ),
+    settings: (
+      <>
+        <path d="M4 6h16" />
+        <path d="M4 12h16" />
+        <path d="M4 18h16" />
+        <circle cx="8" cy="6" r="2" />
+        <circle cx="16" cy="12" r="2" />
+        <circle cx="10" cy="18" r="2" />
+      </>
+    ),
+    env: (
+      <>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <path d="M14 2v6h6" />
+        <path d="M8 13h2" />
+        <path d="M8 17h8" />
+      </>
+    ),
+    audit: (
+      <>
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M12 7v5l4 2" />
+      </>
+    ),
+    system: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4" />
+        <path d="M12 8h.01" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0"
+      aria-hidden="true"
+    >
+      {paths[name]}
+    </svg>
+  );
+}
+
+/** 未登录 / 未初始化 / 加载状态的居中品牌壳。 */
+function AdminAuthFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md">
+        <div className="mb-5 flex items-center justify-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-holiday-legal text-base font-bold text-white"
+          >
+            假
+          </span>
+          <div>
+            <p className="text-sm font-bold leading-5 text-season-text">节假日 · 管理后台</p>
+            <p className="text-xs leading-4 text-gray-600">Admin Console</p>
+          </div>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function AdminConsole() {
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(true);
   const [dbBackend, setDbBackend] = useState<'sqlite' | 'mysql'>('sqlite');
   const [user, setUser] = useState<PublicUser | null>(null);
   const [tab, setTab] = useState<TabKey>('overview');
+  const [navOpen, setNavOpen] = useState(false);
   /** 当前标签页的名字（错误边界用）。 */
   const currentTabLabel = TABS.find((t) => t.key === tab)?.label ?? '模块';
 
@@ -339,157 +474,255 @@ export function AdminConsole() {
 
   if (loading) {
     return (
-      <div className="rounded-lg border border-season-border bg-season-surface p-6 text-sm text-gray-600">
-        正在检查系统初始化状态…
-      </div>
+      <AdminAuthFrame>
+        <div className="rounded-xl border border-season-border bg-season-surface p-6 text-center text-sm text-gray-600 shadow-sm">
+          正在检查系统初始化状态…
+        </div>
+      </AdminAuthFrame>
     );
   }
 
   // 1) 管理中心必须登录后才能进入：未初始化时引导前往 /init，不在此绕过登录。
   if (!initialized) {
     return (
-      <section className="mx-auto max-w-md rounded-lg border border-season-border bg-season-surface p-6">
-        <h2 className="text-lg font-bold">请先完成系统初始化</h2>
-        <p className="mt-2 text-sm text-gray-600">
-          管理中心必须使用管理员账号登录后才能进入。当前系统尚未初始化，请先前往{' '}
-          <code>/init</code> 创建管理员账号并配置数据库。
-        </p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            href="/init"
-            className={cn(
-              'rounded bg-holiday-legal px-4 py-2 text-sm font-semibold text-white transition hover:brightness-90',
-              FOCUS_RING,
-            )}
-          >
-            前往系统初始化（/init）
-          </Link>
-          <Link
-            href="/login"
-            className={cn(
-              'rounded border border-season-border px-4 py-2 text-sm transition hover:border-season-accent',
-              FOCUS_RING,
-            )}
-          >
-            已有账号去登录
-          </Link>
-        </div>
-      </section>
+      <AdminAuthFrame>
+        <section className="rounded-xl border border-season-border bg-season-surface p-6 shadow-sm">
+          <h2 className="text-lg font-bold">请先完成系统初始化</h2>
+          <p className="mt-2 text-sm text-gray-600">
+            管理中心必须使用管理员账号登录后才能进入。当前系统尚未初始化，请先前往{' '}
+            <code>/init</code> 创建管理员账号并配置数据库。
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              href="/init"
+              className={cn(
+                'rounded bg-holiday-legal px-4 py-2 text-sm font-semibold text-white transition hover:brightness-90',
+                FOCUS_RING,
+              )}
+            >
+              前往系统初始化（/init）
+            </Link>
+            <Link
+              href="/login"
+              className={cn(
+                'rounded border border-season-border px-4 py-2 text-sm transition hover:border-season-accent',
+                FOCUS_RING,
+              )}
+            >
+              已有账号去登录
+            </Link>
+          </div>
+        </section>
+      </AdminAuthFrame>
     );
   }
 
   // 2) 未登录或非管理员
   if (!user || user.role !== 'admin') {
     return (
-      <section className="mx-auto max-w-md rounded-lg border border-season-border bg-season-surface p-6">
-        <h2 className="text-lg font-bold">管理员登录</h2>
-        <p className="mt-1 mb-4 text-sm text-gray-600">
-          数据抓取设置、MCP / Token 审批与系统设置均需管理员登录后台后操作。
-        </p>
-        {user && user.role !== 'admin' && (
-          <p className="mb-4 rounded border border-holiday-legal/40 p-3 text-sm text-holiday-legal">
-            当前账号（{user.username}）不是管理员，请切换管理员账号登录。
+      <AdminAuthFrame>
+        <section className="rounded-xl border border-season-border bg-season-surface p-6 shadow-sm">
+          <h2 className="text-lg font-bold">管理员登录</h2>
+          <p className="mt-1 mb-4 text-sm text-gray-600">
+            数据抓取设置、MCP / Token 审批与系统设置均需管理员登录后台后操作。
           </p>
-        )}
-        <LoginForm redirectTo="/admin" />
-      </section>
+          {user && user.role !== 'admin' && (
+            <p className="mb-4 rounded border border-holiday-legal/40 p-3 text-sm text-holiday-legal">
+              当前账号（{user.username}）不是管理员，请切换管理员账号登录。
+            </p>
+          )}
+          <LoginForm redirectTo="/admin" />
+        </section>
+      </AdminAuthFrame>
     );
   }
 
-  // 3) 管理员后台独立布局：左侧模块导航 + 右侧内容区
+  // 3) 管理员后台独立布局：固定侧边栏 + 顶栏 + 内容区
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <aside className="w-full shrink-0 lg:sticky lg:top-24 lg:w-60">
-        <div className="rounded-xl border border-season-border bg-season-surface p-3 shadow-sm">
-          <div className="mb-3 flex items-center gap-2.5 border-b border-season-border px-1 pb-3">
+    <div className="min-h-screen bg-season-bg text-season-text">
+      {navOpen && (
+        <button
+          type="button"
+          aria-label="关闭导航"
+          onClick={() => setNavOpen(false)}
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+        />
+      )}
+
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-season-border bg-season-surface transition-transform duration-200 lg:translate-x-0',
+          navOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
+      >
+        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-season-border px-5">
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-holiday-legal text-sm font-bold text-white"
+          >
+            假
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold leading-5 text-season-text">节假日</p>
+            <p className="truncate text-[11px] leading-4 text-gray-600">管理后台 · Admin Console</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNavOpen(false)}
+            aria-label="关闭导航"
+            className={cn(
+              'rounded-md p-1.5 text-gray-600 transition hover:bg-season-bg hover:text-season-text lg:hidden',
+              FOCUS_RING,
+            )}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              className="h-4 w-4"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <nav aria-label="后台模块" className="flex-1 overflow-y-auto px-3 py-4">
+          {TAB_GROUPS.map((group) => (
+            <div key={group} className="mb-5 last:mb-0">
+              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-600">
+                {group}
+              </p>
+              <div className="space-y-0.5">
+                {TABS.filter((item) => item.group === group).map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setTab(item.key);
+                      setNavOpen(false);
+                    }}
+                    // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
+                    aria-current={tab === item.key ? 'page' : undefined}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-2 rounded-md border-l-2 px-3 py-2 text-left text-sm transition',
+                      tab === item.key
+                        ? 'border-season-accent bg-season-accent/10 font-semibold text-season-accent'
+                        : 'border-transparent text-gray-700 hover:bg-season-bg hover:text-season-text',
+                      FOCUS_RING,
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <TabIcon name={item.key} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
+                      <span
+                        className={cn(
+                          'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-none',
+                          tab === item.key
+                            ? 'bg-season-accent text-white'
+                            : 'bg-holiday-legal/10 text-holiday-legal',
+                        )}
+                      >
+                        {overview.pendingApplications}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="shrink-0 border-t border-season-border p-3">
+          <div className="mb-2.5 flex items-center gap-2.5 rounded-lg bg-season-bg/70 px-2.5 py-2">
             <span
               aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-holiday-legal/10 text-sm font-bold text-holiday-legal"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-season-accent/10 text-xs font-bold text-season-accent"
             >
               {user.username.slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-season-text">{user.username}</p>
-              <p className="truncate text-xs text-gray-600">
-                管理员 · {dbBackend === 'mysql' ? 'MySQL' : 'SQLite'}
+              <p className="truncate text-xs font-semibold text-season-text">{user.username}</p>
+              <p className="truncate text-[11px] text-gray-600">
+                {user.email || '管理员'} · {dbBackend === 'mysql' ? 'MySQL' : 'SQLite'}
               </p>
             </div>
           </div>
-          <nav aria-label="后台模块" className="space-y-3">
-            {TAB_GROUPS.map((group) => (
-              <div key={group}>
-                <p className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-gray-600">
-                  {group}
-                </p>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1">
-                  {TABS.filter((item) => item.group === group).map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => setTab(item.key)}
-                      // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
-                      aria-current={tab === item.key ? 'page' : undefined}
-                      className={cn(
-                        'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition',
-                        tab === item.key
-                          ? 'bg-season-accent font-semibold text-white shadow-sm'
-                          : 'text-gray-700 hover:bg-season-bg hover:text-season-text',
-                        FOCUS_RING,
-                      )}
-                    >
-                      <span className="truncate">{item.label}</span>
-                      {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
-                        <span
-                          className={cn(
-                            'rounded-full px-1.5 py-0.5 text-[11px] leading-none',
-                            tab === item.key
-                              ? 'bg-season-surface/25 text-white'
-                              : 'bg-holiday-legal/10 text-holiday-legal',
-                          )}
-                        >
-                          {overview.pendingApplications}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </nav>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={() => void loadAdminData()}
-            className={cn(
-              'flex-1 rounded-md border border-season-border bg-season-surface px-3 py-2 text-xs text-gray-700 transition hover:border-season-accent hover:text-season-accent',
-              FOCUS_RING,
-            )}
-          >
-            刷新数据
-          </button>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className={cn(
-              'flex-1 rounded-md border border-season-border bg-season-surface px-3 py-2 text-xs text-gray-700 transition hover:border-holiday-legal hover:text-holiday-legal',
-              FOCUS_RING,
-            )}
-          >
-            退出登录
-          </button>
+          <div className="flex gap-2">
+            <Link
+              href="/"
+              className={cn(
+                'flex-1 rounded-md border border-season-border px-2.5 py-1.5 text-center text-xs text-gray-700 transition hover:border-season-accent hover:text-season-accent',
+                FOCUS_RING,
+              )}
+            >
+              返回前台
+            </Link>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className={cn(
+                'flex-1 rounded-md border border-season-border px-2.5 py-1.5 text-xs text-gray-700 transition hover:border-holiday-legal hover:text-holiday-legal',
+                FOCUS_RING,
+              )}
+            >
+              退出登录
+            </button>
+          </div>
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-xl font-bold text-season-text">后台管理</h1>
-            <p className="mt-0.5 text-xs text-gray-600">
-              当前模块：{currentTabLabel} · {user.email}
-            </p>
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-season-border bg-season-surface/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
+              aria-label="打开导航"
+              className={cn(
+                'rounded-md border border-season-border p-2 text-gray-700 transition hover:border-season-accent lg:hidden',
+                FOCUS_RING,
+              )}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-[11px] text-gray-600">管理后台 / {currentTabLabel}</p>
+              <h1 className="truncate text-base font-semibold text-season-text">{currentTabLabel}</h1>
+            </div>
           </div>
-        </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden rounded-full border border-season-border px-2.5 py-1 text-[11px] text-gray-600 sm:inline">
+              {user.username} · {dbBackend === 'mysql' ? 'MySQL' : 'SQLite'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadAdminData()}
+              className={cn(
+                'rounded-md border border-season-border px-3 py-1.5 text-xs text-gray-700 transition hover:border-season-accent hover:text-season-accent',
+                FOCUS_RING,
+              )}
+            >
+              刷新数据
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[90rem] flex-1 space-y-4 p-4 sm:p-6">
 
       {issuedSecret && (
         <div className="rounded-lg border-2 border-holiday-yi bg-holiday-yi/5 p-4">
@@ -1023,7 +1256,8 @@ export function AdminConsole() {
       {tab === 'env' && <EnvConfigTab />}
 
       {tab === 'system' && <SystemTab />}
-      </TabErrorBoundary>
+        </TabErrorBoundary>
+        </main>
       </div>
     </div>
   );

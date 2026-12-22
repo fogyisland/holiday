@@ -22,7 +22,7 @@ describe('isAdminPath', () => {
 });
 
 describe('AdminLayout 独立后台壳', () => {
-  it('renders its own top bar, main container and back-to-site link', () => {
+  it('renders a dedicated shell container without public header/footer', () => {
     const { container } = render(
       <AdminLayout>
         <p>后台内容</p>
@@ -31,11 +31,23 @@ describe('AdminLayout 独立后台壳', () => {
     const shell = container.querySelector('[data-admin-shell="true"]') as HTMLElement | null;
     expect(shell).not.toBeNull();
     expect(shell?.className).toContain('bg-season-bg');
-    expect(container.querySelector('header')?.textContent).toContain('节假日 · 管理后台');
-    expect(container.querySelector('main')?.textContent).toContain('后台内容');
-    expect(container.querySelector('a[href="/"]')?.textContent).toBe('返回前台');
-    // 独立后台不渲染前台页脚
+    expect(shell?.textContent).toContain('后台内容');
+    // 独立后台不渲染前台 Header / Footer
+    expect(container.querySelector('header')).toBeNull();
     expect(container.querySelector('footer')).toBeNull();
+  });
+
+  it('AdminConsole 使用固定侧边栏 + 顶栏 + 图标导航的专业后台骨架', () => {
+    const source = readFileSync(
+      resolve(__dirname, '../src/components/admin/AdminConsole.tsx'),
+      'utf8',
+    );
+    expect(source).toContain('fixed inset-y-0 left-0');
+    expect(source).toContain('lg:pl-64');
+    expect(source).toContain('lg:translate-x-0');
+    expect(source).toContain('TabIcon');
+    expect(source).toContain('环境配置');
+    expect(source).toContain('返回前台');
   });
 
   it('uses fixed neutral admin colors instead of the seasonal site palette', () => {
