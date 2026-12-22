@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { basename } from 'node:path';
 import { z } from 'zod';
 import type { DataStore } from '@holiday/db';
 import { mysqlConfigFromEnv, testMysqlConnection } from '@holiday/db';
@@ -18,6 +20,17 @@ import {
 import { getSessionUser } from '../lib/auth.js';
 import { isMysqlBackendActive, shouldUseMysql } from '../lib/db.js';
 import { createInitState, type InitState } from '../lib/initState.js';
+import {
+  applyPreparedEnvToProcess,
+  DB_ENV_KEYS,
+  ENV_FIELDS,
+  EnvConfigValidationError,
+  envExampleFileFor,
+  prepareEnvConfigUpdate,
+  writePreparedEnvConfig,
+} from '../lib/envConfig.js';
+import { readEnvFileValues, writeEnvFileContent } from '../lib/envFile.js';
+import { seedInitialData, type SeedInitReport } from '../lib/seedInit.js';
 
 const initSchema = z.object({
   username: z.string().trim().min(2, '管理员用户名至少 2 个字符').max(40),
@@ -54,6 +67,93 @@ const testDbSchema = z.object({
   initSchema: z.boolean().optional(),
 });
 
+/** 初始化向导第一页：连接数据库并写入 .env 的请求体。 */
+const initEnvSchema = z
+  .object({
+    backend: z.enum(['mysql', 'sqlite']),
+    mysql: z
+      .object({
+        host: z.string().trim().min(1, '请填写数据库主机').max(255),
+        port: z.coerce.number().int().min(1, '端口范围 1-65535').max(65535, '端口范围 1-65535'),
+        database: z.string().trim().min(1, '请填写数据库名').max(100),
+        user: z.string().trim().min(1, '请填写数据库用户名').max(100),
+        password: z.string().max(500).optional(),
+        poolLimit: z.coerce.number().int().min(1).max(1000).optional(),
+      })
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.backend === 'mysql' && !value.mysql) {
+      ctx.addIssue({ code: 'custom', message: '请填写 MySQL 连接信息', path: ['mysql'] });
+    }
+  });
+
+interface ResolvedMysqlConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  poolLimit: number;
+  configured: boolean;
+}
+
+/** 解析当前生效的 MySQL 配置（支持 MYSQL_URL 或独立 MYSQL_* 字段）。 */
+function resolveMysqlConfig(env: NodeJS.ProcessEnv): ResolvedMysqlConfig {
+  const url = env.MYSQL_URL?.trim();
+  const poolLimit =
+    Number(env.MYSQL_POOL_LIMIT ?? 10) > 0 ? Number(env.MYSQL_POOL_LIMIT ?? 10) : 10;
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'mysql:') {
+        return {
+          host: parsed.hostname || '127.0.0.1',
+          port: parsed.port ? Number(parsed.port) : 3306,
+          user: decodeURIComponent(parsed.username) || 'root',
+          password: decodeURIComponent(parsed.password),
+          database: decodeURIComponent(parsed.pathname.replace(/^\//, '')) || 'holiday',
+          poolLimit,
+          configured: true,
+        };
+      }
+    } catch {
+      // URL 格式异常时回退到独立字段
+    }
+  }
+  return {
+    host: env.MYSQL_HOST?.trim() || '127.0.0.1',
+    port: Number(env.MYSQL_PORT ?? 3306) > 0 ? Number(env.MYSQL_PORT ?? 3306) : 3306,
+    user: env.MYSQL_USER?.trim() || 'root',
+    password: env.MYSQL_PASSWORD ?? '',
+    database: env.MYSQL_DATABASE?.trim() || 'holiday',
+    poolLimit,
+    configured: Boolean(env.MYSQL_HOST || env.MYSQL_USER || env.MYSQL_PASSWORD || env.MYSQL_DATABASE),
+  };
+}
+
+/** 返回给初始化页面的 MySQL 配置视图（不回显密码）。 */
+function publicMysqlView(env: NodeJS.ProcessEnv): {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  poolLimit: number;
+  hasPassword: boolean;
+  configured: boolean;
+} {
+  const config = resolveMysqlConfig(env);
+  return {
+    host: config.host,
+    port: config.port,
+    database: config.database,
+    user: config.user,
+    poolLimit: config.poolLimit,
+    hasPassword: config.password !== '',
+    configured: config.configured,
+  };
+}
+
 /**
  * 修改密码的请求体。
  *
@@ -67,9 +167,18 @@ const changePasswordSchema = z.object({
 
 export default async function authRoutes(
   app: FastifyInstance,
-  opts: { db: DataStore; initState?: InitState },
+  opts: {
+    db: DataStore;
+    initState?: InitState;
+    envFile?: string | null;
+    envExampleFile?: string | null;
+    reconnectStore?: (nextEnv: NodeJS.ProcessEnv) => Promise<void>;
+  },
 ): Promise<void> {
   const { db } = opts;
+  const envFile = opts.envFile ?? null;
+  const envExampleFile = opts.envExampleFile ?? null;
+  const reconnectStore = opts.reconnectStore;
   const initState =
     opts.initState ??
     createInitState({
@@ -250,6 +359,191 @@ export default async function authRoutes(
     },
   );
 
+  /** 初始化向导第一页：读取当前数据库配置（密码不回显，只返回是否已配置）。 */
+  app.get('/api/v1/system/init-env', async (req, reply) => {
+    const settings = await db.getSystemSettings();
+    if ((await initState.isInitialized()) || settings.initialized || (await db.countUsers()) > 0) {
+      return reply.status(409).send({
+        error: { code: 'ALREADY_INITIALIZED', message: '系统已完成初始化', requestId: req.id },
+      });
+    }
+    if (!envFile) {
+      return reply.status(503).send({
+        error: {
+          code: 'ENV_FILE_DISABLED',
+          message: '当前运行模式未启用 .env 文件管理',
+          requestId: req.id,
+        },
+      });
+    }
+    const existingValues = readEnvFileValues(envFile);
+    const effectiveEnv = { ...process.env, ...existingValues };
+    reply.header('Cache-Control', 'no-store');
+    return {
+      data: {
+        backend: shouldUseMysql(effectiveEnv) ? 'mysql' : 'sqlite',
+        mysql: publicMysqlView(effectiveEnv),
+        envFileName: basename(envFile),
+        envExists: existsSync(envFile),
+        exampleExists: existsSync(envExampleFile ?? envExampleFileFor(envFile)),
+      },
+      meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+    };
+  });
+
+  /**
+   * 初始化向导第一页：连接数据库并验证，验证通过后按 .env.example 写入 .env 并切换到该数据库。
+   * - MySQL：先测试连接并执行 schema.mysql.sql 建表，失败不写 .env；
+   * - SQLite：写入 DB_BACKEND=sqlite 并打开/校验本地库文件；
+   * - 写入后立即切换当前进程数据库连接，供后续步骤继续。
+   */
+  app.put(
+    '/api/v1/system/init-env',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const settings = await db.getSystemSettings();
+      if ((await initState.isInitialized()) || settings.initialized || (await db.countUsers()) > 0) {
+        return reply.status(409).send({
+          error: {
+            code: 'ALREADY_INITIALIZED',
+            message: '系统已完成初始化，如需修改环境配置请登录后台使用「环境配置」',
+            requestId: req.id,
+          },
+        });
+      }
+      if (!envFile) {
+        return reply.status(503).send({
+          error: {
+            code: 'ENV_FILE_DISABLED',
+            message: '当前运行模式未启用 .env 文件管理',
+            requestId: req.id,
+          },
+        });
+      }
+      const parsed = initEnvSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: {
+            code: 'INVALID_BODY',
+            message: parsed.error.issues[0]?.message ?? '参数无效',
+            requestId: req.id,
+          },
+        });
+      }
+
+      const input = parsed.data;
+      const existingValues = readEnvFileValues(envFile);
+      const effectiveEnv = { ...process.env, ...existingValues };
+      const currentMysql = resolveMysqlConfig(effectiveEnv);
+      const envValues: Record<string, string> = {};
+      if (input.backend === 'mysql') {
+        const mysql = input.mysql!;
+        const password =
+          mysql.password && mysql.password !== '' ? mysql.password : currentMysql.password;
+        const hostPart = mysql.host.includes(':') ? `[${mysql.host}]` : mysql.host;
+        const url =
+          `mysql://${encodeURIComponent(mysql.user)}:${encodeURIComponent(password)}@` +
+          `${hostPart}:${mysql.port}/${encodeURIComponent(mysql.database)}`;
+        envValues.DB_BACKEND = 'mysql';
+        envValues.MYSQL_URL = url;
+        envValues.MYSQL_HOST = '';
+        envValues.MYSQL_PORT = '';
+        envValues.MYSQL_USER = '';
+        envValues.MYSQL_PASSWORD = '';
+        envValues.MYSQL_DATABASE = '';
+        envValues.MYSQL_POOL_LIMIT = String(mysql.poolLimit ?? 10);
+      } else {
+        envValues.DB_BACKEND = 'sqlite';
+        envValues.MYSQL_URL = '';
+        envValues.MYSQL_HOST = '';
+        envValues.MYSQL_PORT = '';
+        envValues.MYSQL_USER = '';
+        envValues.MYSQL_PASSWORD = '';
+        envValues.MYSQL_DATABASE = '';
+        envValues.MYSQL_POOL_LIMIT = '';
+      }
+
+      let prepared;
+      try {
+        prepared = prepareEnvConfigUpdate(envFile, envExampleFile, envValues, {
+          clearSecrets: true,
+        });
+      } catch (err) {
+        if (err instanceof EnvConfigValidationError) {
+          return reply.status(400).send({
+            error: { code: 'INVALID_BODY', message: err.message, requestId: req.id },
+          });
+        }
+        throw err;
+      }
+
+      if (input.backend === 'mysql') {
+        const config = mysqlConfigFromEnv(prepared.nextEnv);
+        try {
+          // 全新部署首次初始化：测试连接并按 schema.mysql.sql 建表；失败不写入 .env。
+          await testMysqlConnection(config, { initSchema: true });
+        } catch (err) {
+          req.log.error({ err }, '初始化向导：MySQL 连接/建表失败');
+          return reply.status(502).send({
+            error: {
+              code: 'MYSQL_CONNECT_FAILED',
+              message:
+                'MySQL 连接失败，请检查数据库配置（主机、端口、账号、密码、库名）。详细原因见服务端日志。',
+              requestId: req.id,
+            },
+          });
+        }
+      }
+
+      const previousContent = existsSync(envFile) ? readFileSync(envFile, 'utf8') : null;
+      const managedKeys = new Set<string>([
+        ...ENV_FIELDS.map((field) => field.key),
+        ...DB_ENV_KEYS,
+        ...Object.keys(prepared.overrides),
+      ]);
+      const previousProcessEnv = new Map<string, string | undefined>();
+      for (const key of managedKeys) previousProcessEnv.set(key, process.env[key]);
+
+      try {
+        writePreparedEnvConfig(envFile, envExampleFile, prepared);
+        applyPreparedEnvToProcess(prepared);
+        if (reconnectStore) await reconnectStore(process.env);
+      } catch (err) {
+        req.log.error({ err }, '初始化向导：写入 .env / 切换数据库失败');
+        for (const [key, value] of previousProcessEnv) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        try {
+          if (previousContent === null) rmSync(envFile, { force: true });
+          else writeEnvFileContent(envFile, previousContent, { backup: false });
+        } catch (rollbackErr) {
+          req.log.error({ err: rollbackErr }, '回滚 .env 失败');
+        }
+        return reply.status(502).send({
+          error: {
+            code: 'INIT_ENV_APPLY_FAILED',
+            message: '应用数据库配置失败，已尝试恢复原 .env 配置，请查看服务端日志后重试',
+            requestId: req.id,
+          },
+        });
+      }
+
+      reply.header('Cache-Control', 'no-store');
+      return {
+        data: {
+          backend: input.backend,
+          mysql: publicMysqlView({ ...process.env, ...readEnvFileValues(envFile) }),
+          message:
+            input.backend === 'mysql'
+              ? 'MySQL 连接验证通过，已写入 .env 并切换数据库'
+              : 'SQLite 配置已写入 .env 并切换数据库',
+        },
+        meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+      };
+    },
+  );
+
   /** 系统初始化：仅在尚无用户且未初始化时可用。 */
   app.post(
     '/api/v1/system/init',
@@ -301,8 +595,22 @@ export default async function authRoutes(
        * 抢不到就 409。锁与建用户在同一个事务里 —— 要么都成，要么都不成，
        * 不会出现「标记了已初始化却没建出管理员」的卡死状态。
        */
+      const currentYear = Number(
+        new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' }).slice(0, 4),
+      );
+      const seedYears = Array.from(
+        new Set([
+          ...(Array.isArray(settings.defaultYears) ? settings.defaultYears : []),
+          currentYear,
+          currentYear + 1,
+        ]),
+      )
+        .filter((year) => Number.isInteger(year) && year >= 1900 && year <= 2100)
+        .sort((a, b) => a - b);
+
       let user: PublicUser;
       let nextSettings: SystemSettings;
+      let seedReport: SeedInitReport;
       try {
         const outcome = await db.transaction(async () => {
           const claimed = await db.claimInitialization('system-init');
@@ -329,7 +637,10 @@ export default async function authRoutes(
             },
             created.id,
           );
-          return { created, saved };
+          // 第 4 页完整初始化：把运行所需的种子内容（法定节假日/黄历/星座运势 +
+          // 静态种子校验）与管理员/设置写入同一个事务，任一步失败整体回滚。
+          const seeded = await seedInitialData(db, seedYears);
+          return { created, saved, seeded };
         });
         if (!outcome) {
           return reply.status(409).send({
@@ -342,6 +653,7 @@ export default async function authRoutes(
         }
         user = outcome.created;
         nextSettings = outcome.saved;
+        seedReport = outcome.seeded;
       } catch (err) {
         // 事务回滚了：初始化没有发生，可以安全地让调用方重试。
         req.log.error({ err }, '系统初始化失败，事务已回滚');
@@ -372,7 +684,7 @@ export default async function authRoutes(
       setSessionCookie(reply, token);
       reply.header('Cache-Control', 'no-store');
       return reply.status(201).send({
-        data: { user, settings: nextSettings },
+        data: { user, settings: nextSettings, seed: seedReport },
         meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
       });
     },

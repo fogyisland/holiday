@@ -398,8 +398,14 @@ npm run sync:up     # 先跑 build / lint / typecheck / test 质量门禁，通�
    （保留模板注释，已配置项取消注释，未配置项保持注释占位）。如需在启动前就指定 MySQL，
    先复制 `.env.example` 为 `.env` 并填写 `MYSQL_URL` 或 `MYSQL_HOST` 等字段；不配置则回退 SQLite；
 2. `npm install && npm run build`；
-3. 启动后访问 `/init` 创建管理员账号并确认初始设置；
-4. 初始化完成后 `/init` 会被锁定，并生成带 `is_initialized=true` 的 `.env`（旧文件备份为 `.env.bak`）。
+3. 启动后访问 `/init` 完成四步初始化向导：
+   - 第 1 页「数据库」：连接并验证数据库（MySQL 会测试连接并按 `schema.mysql.sql` 建表），
+     验证通过后按 `.env.example` 模板写入 `.env` 并切换数据库；
+   - 第 2 页「管理员」：创建首个管理员账号；
+   - 第 3 页「网站名称」：设置站点名称；
+   - 第 4 页「完整初始化」：在同一个事务中创建管理员、保存站点设置，并写入全部种子数据
+     （法定节假日/调休、黄历、12 星座运势，以及星座/节日元数据/各省计发基数静态种子）；
+4. 初始化完成后 `/init` 会被锁定，`.env` 写入 `is_initialized=true`（旧文件备份为 `.env.bak`）。
 
 > 运维探针：`GET /api/v1/health` 只检查进程存活（不访问数据库）；
 > `GET /api/v1/health/ready` 会真实查询数据库，不可用或超时（2s）返回 503。

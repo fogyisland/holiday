@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render } from '@testing-library/react';
-import { isAdminPath } from '../src/components/layout/AppChrome';
+import { isAdminPath, isStandalonePath } from '../src/components/layout/AppChrome';
 import AdminLayout from '../src/app/admin/layout';
 
 /**
@@ -18,6 +18,12 @@ describe('isAdminPath', () => {
     expect(isAdminPath('/')).toBe(false);
     expect(isAdminPath('/administrator')).toBe(false);
     expect(isAdminPath(null)).toBe(false);
+  });
+
+  it('treats /init as a standalone route without public site chrome', () => {
+    expect(isStandalonePath('/init')).toBe(true);
+    expect(isStandalonePath('/admin')).toBe(true);
+    expect(isStandalonePath('/')).toBe(false);
   });
 });
 

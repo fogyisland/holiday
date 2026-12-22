@@ -27,7 +27,8 @@ import proxyRoutes from './routes/proxy.js';
 import authRoutes from './routes/auth.js';
 import tokenRoutes from './routes/tokens.js';
 import { loadApiKeys, hasValidKey, resolveCredential, tokenKindsFor, type ApiKeyRecord } from './lib/auth.js';
-import { acquireStore } from './lib/db.js';
+import type { DataStore } from '@holiday/db';
+import { acquireStore, type DbHandle } from './lib/db.js';
 import { registerNextSite } from './lib/nextSite.js';
 import { createInitState } from './lib/initState.js';
 import { installGracefulShutdown } from './lib/shutdown.js';
@@ -144,11 +145,30 @@ export function parseTrustProxy(value: string | undefined): TrustProxySetting {
 /** 反代配置（供限流与日志判断真实来源 IP）。 */
 export const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
 
+/**
+ * 可热切换目标的 DataStore 代理。
+ *
+ * 初始化向导第一页保存数据库配置后需要立即切换到新库继续完成初始化
+ * （管理员 / 站点设置写入新库）；路由注册时持有的是这个代理，切换底层句柄
+ * 之后所有已注册路由自动使用新库。
+ */
+function createSwappableStore(getTarget: () => DataStore): DataStore {
+  return new Proxy({} as DataStore, {
+    get(_target, prop) {
+      const current = getTarget();
+      const value = Reflect.get(current, prop, current);
+      return typeof value === 'function' ? value.bind(current) : value;
+    },
+  });
+}
+
 export async function buildServer(dbPath: string, options: ServerOptions = {}) {
   const apiKeys = options.apiKeys ?? loadApiKeys();
   const env = options.useSqlite ? { ...process.env, DB_BACKEND: 'sqlite' } : process.env;
   // 测试默认使用 SQLite；生产只要配置了 MYSQL_URL / MYSQL_HOST 即走 MySQL。
-  const handle = await acquireStore(dbPath, env);
+  let activeHandle: DbHandle = await acquireStore(dbPath, env);
+  const store = createSwappableStore(() => activeHandle.store);
+  const scope = activeHandle.scope;
 
   const app = Fastify({
     logger: { level: process.env.LOG_LEVEL ?? 'info' },
@@ -159,7 +179,7 @@ export async function buildServer(dbPath: string, options: ServerOptions = {}) {
 
   // 把数据句柄挂到 app 上：测试与运维脚本需要直接建用户、发 Token、查设置，
   // 不必再开一条数据库连接。
-  app.decorate('db', handle.store);
+  app.decorate('db', store);
 
   /**
    * 定期清理过期会话。
@@ -171,13 +191,13 @@ export async function buildServer(dbPath: string, options: ServerOptions = {}) {
    * 定时器在 `onClose` 里清掉，避免它吊住进程。
    */
   const sessionPurgeTimer = setInterval(() => {
-    handle.store.purgeExpiredSessions().catch((err: unknown) => {
+    store.purgeExpiredSessions().catch((err: unknown) => {
       app.log.warn({ err }, '清理过期会话失败');
     });
   }, 60 * 60 * 1000);
   // 定时器不该吊住进程（测试里进程要能正常退出）。
   sessionPurgeTimer.unref?.();
-  await handle.store.purgeExpiredSessions().catch(() => undefined);
+  await store.purgeExpiredSessions().catch(() => undefined);
 
   /**
    * 全局错误处理。
@@ -238,14 +258,30 @@ export async function buildServer(dbPath: string, options: ServerOptions = {}) {
     });
   });
 
+  /**
+   * 切换数据库句柄（初始化向导第一页保存 .env 后调用）。
+   * 测试隔离模式（useSqlite）保持固定 SQLite，不切换真实数据库。
+   */
+  const reconnectStore = async (nextEnv: NodeJS.ProcessEnv): Promise<void> => {
+    if (options.useSqlite) return;
+    const nextHandle = await acquireStore(dbPath, nextEnv);
+    const previous = activeHandle;
+    activeHandle = nextHandle;
+    try {
+      await previous.close();
+    } catch (err) {
+      app.log.warn({ err }, '关闭旧数据库连接失败');
+    }
+  };
+
   app.addHook('onClose', async () => {
     clearInterval(sessionPurgeTimer);
-    await handle.close();
+    await activeHandle.close();
   });
   try {
-    await registerRoutes(app, handle, apiKeys, options);
+    await registerRoutes(app, store, scope, apiKeys, options, reconnectStore);
   } catch (err) {
-    await handle.close();
+    await activeHandle.close();
     throw err;
   }
 
@@ -254,16 +290,17 @@ export async function buildServer(dbPath: string, options: ServerOptions = {}) {
 
 async function registerRoutes(
   app: FastifyInstance,
-  handle: Awaited<ReturnType<typeof acquireStore>>,
+  store: DataStore,
+  scope: string,
   apiKeys: ApiKeyRecord[],
   options: ServerOptions,
+  reconnectStore: (nextEnv: NodeJS.ProcessEnv) => Promise<void>,
 ): Promise<void> {
-  const { store, scope } = handle;
 
   await app.register(cors, {
     origin: corsOrigins(),
     credentials: false,
-    methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'If-None-Match'],
     exposedHeaders: [
       'ETag',
@@ -365,7 +402,13 @@ async function registerRoutes(
       app.log.warn({ err: error }, '按 .env.example 模板写入 .env 失败，已仅在内存中生效');
     },
   });
-  await app.register(authRoutes, { db: store, initState });
+  await app.register(authRoutes, {
+    db: store,
+    initState,
+    envFile,
+    envExampleFile,
+    reconnectStore,
+  });
   await app.register(tokenRoutes, { db: store });
   await app.register(adminRoutes, { db: store, apiKeys, scope, envFile, envExampleFile });
   await app.register(proxyRoutes, {

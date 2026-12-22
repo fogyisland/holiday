@@ -5,6 +5,24 @@ import {
   readEnvFileValues,
   writeEnvFileFromTemplate,
 } from './envFile.js';
+import { shouldUseMysql } from './db.js';
+
+export const DB_ENV_KEYS = [
+  'DB_BACKEND',
+  'MYSQL_URL',
+  'MYSQL_HOST',
+  'MYSQL_PORT',
+  'MYSQL_USER',
+  'MYSQL_PASSWORD',
+  'MYSQL_DATABASE',
+  'MYSQL_POOL_LIMIT',
+] as const;
+
+export interface PreparedEnvUpdate {
+  overrides: Record<string, string>;
+  nextEnv: NodeJS.ProcessEnv;
+  resolvedBackend: 'mysql' | 'sqlite';
+}
 
 export type EnvFieldGroup = 'database' | 'server' | 'security' | 'status';
 export type EnvFieldType = 'text' | 'password' | 'number' | 'select';
@@ -278,6 +296,100 @@ function validateValue(meta: EnvFieldMeta, value: string): void {
 }
 
 /**
+ * 校验环境配置输入并计算写入后的运行时环境（不落盘、不改 process.env）。
+ * 供后台保存与初始化向导第一页（测试连接 + 写入 .env + 切换数据库）共用。
+ */
+export function prepareEnvConfigUpdate(
+  envFile: string,
+  envExampleFile: string | null | undefined,
+  input: Record<string, string>,
+  options: { clearSecrets?: boolean } = {},
+): PreparedEnvUpdate {
+  const exampleFile = envExampleFile ?? envExampleFileFor(envFile);
+  const templateKeys = existsSync(exampleFile) ? readTemplateKeys(exampleFile) : new Set<string>();
+  const allowed = new Map<string, EnvFieldMeta>();
+  const dbKeys = new Set<string>(DB_ENV_KEYS);
+  for (const meta of ENV_FIELDS) {
+    if (!meta.editable) continue;
+    if (templateKeys.size > 0 && !templateKeys.has(meta.key) && !dbKeys.has(meta.key)) {
+      continue;
+    }
+    allowed.set(meta.key, meta);
+  }
+
+  const overrides: Record<string, string> = {};
+  for (const [key, rawValue] of Object.entries(input)) {
+    const meta = allowed.get(key);
+    if (!meta) {
+      throw new EnvConfigValidationError(`不支持修改配置项：${key}`);
+    }
+    if (/[\r\n]/.test(rawValue)) {
+      throw new EnvConfigValidationError(`${meta.label}不能包含换行符`);
+    }
+    const value = rawValue.trim();
+    if (value.length > 2000) {
+      throw new EnvConfigValidationError(`${meta.label}过长（最多 2000 字符）`);
+    }
+    validateValue(meta, value);
+    // 密钥留空：默认保持原有值不变；初始化向导切换数据库时允许显式清空旧密钥字段
+    if (meta.secret && value === '' && !options.clearSecrets) continue;
+    overrides[key] = value;
+  }
+
+  const existing = readEnvFileValues(envFile);
+  const nextEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const [key, value] of Object.entries(existing)) nextEnv[key] = value;
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === '') delete nextEnv[key];
+    else nextEnv[key] = value;
+  }
+
+  return {
+    overrides,
+    nextEnv,
+    resolvedBackend: shouldUseMysql(nextEnv) ? 'mysql' : 'sqlite',
+  };
+}
+
+/** 将准备好的环境值应用到当前进程（写入/清除模板相关键）。 */
+export function applyPreparedEnvToProcess(prepared: PreparedEnvUpdate): void {
+  const managed = new Set<string>([
+    ...ENV_FIELDS.map((field) => field.key),
+    ...DB_ENV_KEYS,
+    ...Object.keys(prepared.overrides),
+  ]);
+  for (const key of managed) {
+    const value = prepared.nextEnv[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+/** 按 `.env.example` 模板把准备好的配置写入 `.env`。 */
+export function writePreparedEnvConfig(
+  envFile: string,
+  envExampleFile: string | null | undefined,
+  prepared: PreparedEnvUpdate,
+): { content: string; backupPath: string | null } {
+  const exampleFile = envExampleFile ?? envExampleFileFor(envFile);
+  const result = writeEnvFileFromTemplate({
+    envFile,
+    envExampleFile: exampleFile,
+    overrides: prepared.overrides,
+    runtimeEnv: prepared.nextEnv,
+    backup: true,
+  });
+  return { content: result.content, backupPath: result.backupPath };
+}
+
+/** 判断本次环境配置更新是否会改变数据库目标（需要重连/切换后端）。 */
+export function hasDatabaseConfigChanged(prepared: PreparedEnvUpdate): boolean {
+  return DB_ENV_KEYS.some(
+    (key) => (process.env[key] ?? '').trim() !== (prepared.nextEnv[key] ?? '').trim(),
+  );
+}
+
+/**
  * 保存后台「环境配置」：
  * - 只允许修改 `.env.example` 模板中声明的可编辑键；
  * - 密钥类字段留空表示保持原值；
@@ -293,45 +405,15 @@ export function saveEnvConfigValues(
   view: EnvConfigView;
 } {
   const exampleFile = envExampleFile ?? envExampleFileFor(envFile);
-  const templateKeys = existsSync(exampleFile) ? readTemplateKeys(exampleFile) : new Set<string>();
-  const allowed = new Map<string, EnvFieldMeta>();
-  for (const meta of ENV_FIELDS) {
-    if (!meta.editable) continue;
-    if (templateKeys.size > 0 && !templateKeys.has(meta.key)) continue;
-    allowed.set(meta.key, meta);
-  }
-
   const before = readEnvFileValues(envFile);
-  const overrides: Record<string, string> = {};
-  for (const [key, rawValue] of Object.entries(input)) {
-    const meta = allowed.get(key);
-    if (!meta) {
-      throw new EnvConfigValidationError(`不支持修改配置项：${key}`);
-    }
-    if (/[\r\n]/.test(rawValue)) {
-      throw new EnvConfigValidationError(`${meta.label}不能包含换行符`);
-    }
-    const value = rawValue.trim();
-    if (value.length > 2000) {
-      throw new EnvConfigValidationError(`${meta.label}过长（最多 2000 字符）`);
-    }
-    validateValue(meta, value);
-    // 密钥留空：保持原有值不变
-    if (meta.secret && value === '') continue;
-    overrides[key] = value;
+  const prepared = prepareEnvConfigUpdate(envFile, exampleFile, input);
+  if (Object.keys(prepared.overrides).length > 0) {
+    writePreparedEnvConfig(envFile, exampleFile, prepared);
   }
-
-  if (Object.keys(overrides).length > 0) {
-    writeEnvFileFromTemplate({
-      envFile,
-      envExampleFile: exampleFile,
-      overrides,
-      backup: true,
-    });
-  }
-
   const after = readEnvFileValues(envFile);
-  const changedKeys = Object.keys(overrides).filter((key) => (before[key] ?? '') !== (after[key] ?? ''));
+  const changedKeys = Object.keys(prepared.overrides).filter(
+    (key) => (before[key] ?? '') !== (after[key] ?? ''),
+  );
   return {
     changedKeys,
     restartRequired: true,

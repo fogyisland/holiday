@@ -111,6 +111,55 @@ describe('初始化完成时按 .env.example 生成 .env', () => {
   });
 });
 
+describe('初始化向导第一页 /api/v1/system/init-env', () => {
+  it('读取当前数据库配置；保存 SQLite 时按模板写入 .env 并切换', async () => {
+    const dir = makeTempDir('init-env-api-');
+    const envFile = join(dir, '.env');
+    const exampleFile = join(dir, '.env.example');
+    writeFileSync(exampleFile, EXAMPLE_TEMPLATE);
+    const app = await buildServer(join(dir, 'init-env.db'), {
+      apiKeys: [],
+      useSqlite: true,
+      envFile,
+      envExampleFile: exampleFile,
+    });
+    try {
+      const before = await app.inject({ method: 'GET', url: '/api/v1/system/init-env' });
+      expect(before.statusCode).toBe(200);
+      const beforeData = before.json().data as {
+        backend: string;
+        mysql: { host: string; port: number; hasPassword: boolean };
+      };
+      expect(beforeData.backend).toBe('sqlite');
+      expect(beforeData.mysql.port).toBeGreaterThan(0);
+      expect(beforeData.mysql.hasPassword).toBe(false);
+
+      const saved = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/system/init-env',
+        payload: { backend: 'sqlite' },
+      });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().data.backend).toBe('sqlite');
+      const content = readFileSync(envFile, 'utf8');
+      expect(content).toContain('# 节假日站点环境配置模板');
+      expect(content).toContain('DB_BACKEND=sqlite');
+      expect(readEnvFileValues(envFile).DB_BACKEND).toBe('sqlite');
+      expect(readEnvFileValues(envFile).MYSQL_URL).toBeUndefined();
+
+      const invalid = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/system/init-env',
+        payload: { backend: 'mysql' },
+      });
+      expect(invalid.statusCode).toBe(400);
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('后台环境配置接口（/api/v1/admin/env-config）', () => {
   it('读取模板字段、脱敏密钥；保存时按 .env.example 写入 .env 并备份', async () => {
     const dir = makeTempDir('env-api-');
@@ -214,6 +263,65 @@ describe('后台环境配置接口（/api/v1/admin/env-config）', () => {
         payload: { values: { SITE_URL: 'javascript:alert(1)' } },
       });
       expect(badUrl.statusCode).toBe(400);
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('完整初始化写入种子数据（第 4 页）', () => {
+  it('初始化响应返回种子统计，且 .env 按模板写入 is_initialized=true', async () => {
+    const dir = makeTempDir('init-seed-');
+    const envFile = join(dir, '.env');
+    const exampleFile = join(dir, '.env.example');
+    writeFileSync(exampleFile, EXAMPLE_TEMPLATE);
+    writeFileSync(envFile, 'DB_BACKEND=sqlite\n');
+    const app = await buildServer(join(dir, 'seed.db'), {
+      apiKeys: [],
+      useSqlite: true,
+      envFile,
+      envExampleFile: exampleFile,
+    });
+    try {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/system/init',
+        payload: {
+          username: 'seedadmin',
+          email: 'seed@example.com',
+          password: 'password123',
+          siteName: '种子测试站',
+        },
+      });
+      expect(res.statusCode).toBe(201);
+      const data = res.json().data as {
+        seed: {
+          years: number[];
+          days: number;
+          almanac: number;
+          horoscope: number;
+          zodiacSigns: number;
+          holidaysMeta: number;
+          pensionBases: number;
+        };
+      };
+      expect(data.seed.years.length).toBeGreaterThan(0);
+      expect(data.seed.days).toBeGreaterThan(0);
+      expect(data.seed.almanac).toBeGreaterThan(0);
+      expect(data.seed.horoscope).toBeGreaterThan(0);
+      expect(data.seed.zodiacSigns).toBe(12);
+      expect(data.seed.holidaysMeta).toBeGreaterThan(0);
+      expect(data.seed.pensionBases).toBeGreaterThan(0);
+
+      const content = readFileSync(envFile, 'utf8');
+      expect(content).toContain('# 节假日站点环境配置模板');
+      expect(content).toContain('is_initialized=true');
+      expect(readEnvFileValues(envFile).DB_BACKEND).toBe('sqlite');
+
+      // 初始化完成后第一页配置接口锁定
+      const locked = await app.inject({ method: 'GET', url: '/api/v1/system/init-env' });
+      expect(locked.statusCode).toBe(409);
     } finally {
       await app.close();
       rmSync(dir, { recursive: true, force: true });

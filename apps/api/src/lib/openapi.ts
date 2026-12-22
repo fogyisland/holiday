@@ -483,7 +483,7 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
               properties: {
                 username: { type: 'string', minLength: 2, maxLength: 40 },
                 email: { type: 'string', format: 'email' },
-                password: { type: 'string', minLength: 6, maxLength: 128 },
+                password: { type: 'string', minLength: 8, maxLength: 128 },
               },
               required: ['username', 'email', 'password'],
             },
@@ -694,13 +694,65 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
     },
   };
 
+  paths['/system/init-env'] = {
+    get: {
+      tags: ['系统'],
+      summary: '初始化向导：读取环境配置字段',
+      description:
+        '仅在系统尚未初始化时可用。按 .env.example 模板返回可配置字段；密钥字段只返回是否已配置。',
+      operationId: 'getInitEnvConfig',
+      responses: { '200': ok('#/components/schemas/OkEnvelope'), '409': ERROR_RESPONSE },
+    },
+    put: {
+      tags: ['系统'],
+      summary: '初始化向导：第一页保存 .env 并切换数据库',
+      description:
+        '仅在系统尚未初始化时可用。校验环境配置，必要时测试并初始化 MySQL 表结构，' +
+        '按 .env.example 模板写入 .env，并立即切换当前进程数据库连接。',
+      operationId: 'saveInitEnvConfig',
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                backend: { type: 'string', enum: ['mysql', 'sqlite'] },
+                mysql: {
+                  type: 'object',
+                  properties: {
+                    host: { type: 'string' },
+                    port: { type: 'integer' },
+                    database: { type: 'string' },
+                    user: { type: 'string' },
+                    password: { type: 'string' },
+                    poolLimit: { type: 'integer' },
+                  },
+                  required: ['host', 'port', 'database', 'user'],
+                },
+              },
+              required: ['backend'],
+            },
+          },
+        },
+      },
+      responses: {
+        '200': ok('#/components/schemas/OkEnvelope'),
+        '400': ERROR_RESPONSE,
+        '409': ERROR_RESPONSE,
+        '502': ERROR_RESPONSE,
+      },
+    },
+  };
+
   paths['/system/init'] = {
     post: {
       tags: ['系统'],
       summary: '系统初始化',
       description:
         '仅在系统尚未初始化时可用（无用户、且未设置初始化标记）。' +
-        '创建首个管理员账号并写入初始设置；完成后 `/init` 页面被锁定。',
+        '创建首个管理员账号、写入初始设置，并在同一事务中写入基础种子数据' +
+        '（法定节假日/调休、黄历、星座运势与静态元数据）；完成后 `/init` 页面被锁定。',
       operationId: 'initSystem',
       requestBody: {
         required: true,
@@ -711,7 +763,7 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
               properties: {
                 username: { type: 'string', minLength: 2, maxLength: 40 },
                 email: { type: 'string', format: 'email' },
-                password: { type: 'string', minLength: 6, maxLength: 128 },
+                password: { type: 'string', minLength: 8, maxLength: 128 },
                 siteName: { type: 'string' },
                 siteDescription: { type: 'string' },
                 allowRegistration: { type: 'boolean' },
