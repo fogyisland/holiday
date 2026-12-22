@@ -6,6 +6,10 @@ dist/
 .DS_Store
 .env
 .env.local
+.env.bak
+.env.tmp-*
+.env.*.tmp-*
+logs/
 data/holiday.db
 data/holiday.db-*
 data/snapshots/

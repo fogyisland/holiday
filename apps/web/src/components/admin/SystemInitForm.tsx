@@ -35,11 +35,6 @@ export function SystemInitForm({
     keyedRateLimit: 600,
     proxyAllowHosts: 'www.gov.cn,gov.cn,sousuo.www.gov.cn,www.moe.gov.cn,moe.gov.cn',
     govCnEnabled: true,
-    mysqlHost: '127.0.0.1',
-    mysqlPort: 3306,
-    mysqlUser: 'root',
-    mysqlPassword: '',
-    mysqlDatabase: 'holiday',
     initMysqlSchema: true,
   });
   const [dbBusy, setDbBusy] = useState(false);
@@ -175,70 +170,21 @@ export function SystemInitForm({
     <section className="mx-auto max-w-2xl rounded-lg border border-season-border bg-season-surface p-6">
       <h2 className="text-xl font-bold">系统初始化向导</h2>
       <p className="mt-1 text-sm text-gray-600">
-        创建首个管理员账号并设置初始参数，所有内容将写入数据库。
+        创建首个管理员账号并设置初始参数；完成时按根目录 <code>.env.example</code> 模板生成 / 更新{' '}
+        <code>.env</code>（写入 <code>is_initialized=true</code>）。数据库连接等环境配置请在{' '}
+        <code>.env</code> 中维护，初始化完成后也可在后台「环境配置」中修改。
       </p>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <fieldset className="space-y-3 rounded-lg border border-season-border bg-season-bg/50 p-4">
-          <legend className="px-1 text-sm font-semibold">MySQL 数据库连接</legend>
+          <legend className="px-1 text-sm font-semibold">数据库连接检查</legend>
           <p className="text-xs text-gray-600">
-            下面的值是<b>参考值</b>：要切换数据库，请把它们写进仓库根目录的 <code>.env</code>
-            （<code>MYSQL_URL=mysql://用户:密码@主机:3306/库名</code>）并重启服务。
-            「测试连接」只会连<b>服务当前已配置</b>的那个库——接口不接受在请求里指定目标，
-            否则全新部署时它对外公开就成了内网扫描器与 MySQL 凭据爆破口。
+            数据库目标由服务端根目录 <code>.env</code> 决定（模板见 <code>.env.example</code>：
+            <code>MYSQL_URL=mysql://用户:密码@主机:3306/库名</code> 或{' '}
+            <code>MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DATABASE</code>）。
+            未配置 MySQL 时自动使用 SQLite。出于安全考虑，连接测试只连服务当前已配置的数据库，
+            不接受在页面请求里临时指定目标。
           </p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-sm sm:col-span-2">
-              <span className="mb-1 block font-medium">主机地址</span>
-              <input
-                type="text"
-                value={form.mysqlHost}
-                onChange={(e) => setForm((p) => ({ ...p, mysqlHost: e.target.value }))}
-                className={INPUT_CLASS}
-                placeholder="127.0.0.1"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">端口</span>
-              <input
-                type="number"
-                min={1}
-                max={65535}
-                value={form.mysqlPort}
-                onChange={(e) => setForm((p) => ({ ...p, mysqlPort: Number(e.target.value) }))}
-                className={INPUT_CLASS}
-              />
-            </label>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">数据库名</span>
-              <input
-                type="text"
-                value={form.mysqlDatabase}
-                onChange={(e) => setForm((p) => ({ ...p, mysqlDatabase: e.target.value }))}
-                className={INPUT_CLASS}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">用户名</span>
-              <input
-                type="text"
-                value={form.mysqlUser}
-                onChange={(e) => setForm((p) => ({ ...p, mysqlUser: e.target.value }))}
-                className={INPUT_CLASS}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium">密码</span>
-              <input
-                type="password"
-                value={form.mysqlPassword}
-                onChange={(e) => setForm((p) => ({ ...p, mysqlPassword: e.target.value }))}
-                className={INPUT_CLASS}
-              />
-            </label>
-          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="flex items-center gap-2 text-xs text-gray-700">
               <input
@@ -257,7 +203,7 @@ export function SystemInitForm({
                 FOCUS_RING,
               )}
             >
-              {dbBusy ? '测试中…' : '测试 MySQL 连接'}
+              {dbBusy ? '测试中…' : '测试当前数据库连接'}
             </button>
           </div>
           {dbStatus && (

@@ -4,7 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import etag from '@fastify/etag';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import healthRoutes from './routes/health.js';
 import daysRoutes from './routes/days.js';
@@ -90,6 +90,8 @@ export interface ServerOptions {
    * 仅入口启动时传入；测试不传，避免污染仓库的 `.env`。
    */
   envFile?: string | null;
+  /** `.env.example` 模板路径；缺省取 `.env` 同级的 `.env.example`。 */
+  envExampleFile?: string | null;
   /**
    * 信任哪些反代（`false` / `true` / IP 列表 / 跳数函数）。
    * 不传则读 `TRUST_PROXY` 环境变量，默认**不信任**。
@@ -349,19 +351,23 @@ async function registerRoutes(
   await app.register(zodiacRoutes, { db: store, scope });
   await app.register(leadsRoutes, { db: store });
   await app.register(exportRoutes, { db: store, scope });
+  const envFile = options.envFile ?? null;
+  const envExampleFile =
+    options.envExampleFile ?? (envFile ? join(dirname(envFile), '.env.example') : null);
   const initState = createInitState({
-    envFile: options.envFile ?? null,
+    envFile,
+    envExampleFile,
     isDatabaseInitialized: async () => {
       const settings = await store.getSystemSettings();
       return settings.initialized || (await store.countUsers()) > 0;
     },
     onEnvWriteError: (error) => {
-      app.log.warn({ err: error }, '写入 .env 的 is_initialized 标记失败，已仅在内存中生效');
+      app.log.warn({ err: error }, '按 .env.example 模板写入 .env 失败，已仅在内存中生效');
     },
   });
   await app.register(authRoutes, { db: store, initState });
   await app.register(tokenRoutes, { db: store });
-  await app.register(adminRoutes, { db: store, apiKeys, scope });
+  await app.register(adminRoutes, { db: store, apiKeys, scope, envFile, envExampleFile });
   await app.register(proxyRoutes, {
     apiKeys,
     resolveHost: options.resolveHost,

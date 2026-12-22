@@ -13,6 +13,11 @@ import { fetchAndParseYear, discoverNotice } from '@holiday/shared/govCn';
 import { parseNoticeText } from '@holiday/shared/notice';
 import { extractWageBaseFromText } from '@holiday/shared';
 import type { ApplicationStatus } from '@holiday/shared';
+import {
+  EnvConfigValidationError,
+  getEnvConfigView,
+  saveEnvConfigValues,
+} from '../lib/envConfig.js';
 
 const reviewSchema = z.object({
   action: z.enum(['approve', 'reject']),
@@ -43,6 +48,10 @@ const auditListQuery = z.object({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
+const envConfigSchema = z.object({
+  values: z.record(z.string(), z.string().max(2000)),
+});
+
 const settingsPatchSchema = z.object({
   siteName: z.string().trim().min(1).max(60).optional(),
   siteDescription: z.string().trim().max(240).optional(),
@@ -67,9 +76,17 @@ const settingsPatchSchema = z.object({
 
 export default async function adminRoutes(
   app: FastifyInstance,
-  opts: { db: DataStore; apiKeys: ApiKeyRecord[]; scope: string },
+  opts: {
+    db: DataStore;
+    apiKeys: ApiKeyRecord[];
+    scope: string;
+    envFile?: string | null;
+    envExampleFile?: string | null;
+  },
 ): Promise<void> {
   const { db, scope } = opts;
+  const envFile = opts.envFile ?? null;
+  const envExampleFile = opts.envExampleFile ?? null;
 
   async function guard(
     req: Parameters<typeof checkAdminAccess>[0],
@@ -676,6 +693,90 @@ export default async function adminRoutes(
       },
       meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
     };
+  });
+
+  /**
+   * 环境配置（按 `.env.example` 模板管理根目录 `.env`）。
+   *
+   * - GET 返回模板中声明的配置项；密钥字段只返回是否已配置，不回显明文。
+   * - PUT 保存后按 `.env.example` 模板重新生成 `.env`，需要重启服务生效。
+   */
+  app.get('/api/v1/admin/env-config', async (req, reply) => {
+    if (!(await guard(req, reply))) return;
+    if (!envFile) {
+      return reply.status(503).send({
+        error: {
+          code: 'ENV_FILE_DISABLED',
+          message: '当前运行模式未启用 .env 文件管理',
+          requestId: req.id,
+        },
+      });
+    }
+    reply.header('Cache-Control', 'private, no-store');
+    return {
+      data: getEnvConfigView(envFile, envExampleFile),
+      meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+    };
+  });
+
+  app.put('/api/v1/admin/env-config', async (req, reply) => {
+    const access = await guard(req, reply);
+    if (!access) return;
+    if (!envFile) {
+      return reply.status(503).send({
+        error: {
+          code: 'ENV_FILE_DISABLED',
+          message: '当前运行模式未启用 .env 文件管理',
+          requestId: req.id,
+        },
+      });
+    }
+    const parsed = envConfigSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: {
+          code: 'INVALID_BODY',
+          message: parsed.error.issues[0]?.message ?? '参数无效',
+          requestId: req.id,
+        },
+      });
+    }
+    try {
+      const result = saveEnvConfigValues(envFile, envExampleFile, parsed.data.values);
+      await db.insertAuditLog({
+        id: randomUUID(),
+        actorId: access.actor?.id ?? null,
+        actorName: access.actor?.username ?? 'api-key',
+        action: 'system.env.update',
+        targetType: 'system',
+        targetId: 'env',
+        detail: `按 .env.example 模板更新 .env：${
+          result.changedKeys.length > 0 ? result.changedKeys.join('、') : '无变更'
+        }`,
+      });
+      reply.header('Cache-Control', 'private, no-store');
+      return {
+        data: {
+          ...result,
+          message: '已按 .env.example 模板写入 .env（旧文件备份为 .env.bak），重启服务后生效',
+        },
+        meta: { source: 'computed' as const, generatedAt: new Date().toISOString() },
+      };
+    } catch (err) {
+      if (err instanceof EnvConfigValidationError) {
+        return reply.status(400).send({
+          error: { code: 'INVALID_BODY', message: err.message, requestId: req.id },
+        });
+      }
+      req.log.error({ err }, '写入 .env 失败');
+      return reply.status(500).send({
+        error: {
+          code: 'ENV_WRITE_FAILED',
+          message: '写入 .env 失败，请检查服务端文件权限与服务端日志',
+          requestId: req.id,
+        },
+      });
+    }
   });
 
   app.post('/api/v1/admin/pension-bases', async (req, reply) => {

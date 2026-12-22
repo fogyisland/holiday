@@ -9,6 +9,7 @@ import { UsersTab } from '@/components/admin/tabs/UsersTab';
 import { AuditTab } from '@/components/admin/tabs/AuditTab';
 import { SessionsTab } from '@/components/admin/tabs/SessionsTab';
 import { SystemTab } from '@/components/admin/tabs/SystemTab';
+import { EnvConfigTab } from '@/components/admin/tabs/EnvConfigTab';
 import { TabErrorBoundary } from '@/components/admin/TabErrorBoundary';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING } from '@/lib/a11y';
@@ -35,6 +36,7 @@ type TabKey =
   | 'scraping'
   | 'pension'
   | 'settings'
+  | 'env'
   | 'leads'
   | 'audit'
   | 'system';
@@ -55,19 +57,22 @@ interface OverviewData {
  * 覆盖平台标配的六类：**总览、账号（用户/会话）、凭据（Token/审批）、
  * 审计、内容数据（抓取/社平）、系统设置与运行信息**。
  */
-const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
-  { key: 'overview', label: '总览' },
-  { key: 'approvals', label: 'MCP / API 审批' },
-  { key: 'tokens', label: 'Token 管理' },
-  { key: 'users', label: '用户管理' },
-  { key: 'sessions', label: '会话管理' },
-  { key: 'scraping', label: '数据抓取设置' },
-  { key: 'pension', label: '社平/计发基数' },
-  { key: 'settings', label: '系统设置' },
-  { key: 'leads', label: '咨询线索' },
-  { key: 'audit', label: '操作日志' },
-  { key: 'system', label: '系统信息' },
+const TABS: ReadonlyArray<{ key: TabKey; label: string; group: string }> = [
+  { key: 'overview', label: '总览', group: '总览' },
+  { key: 'approvals', label: 'MCP / API 审批', group: '运营' },
+  { key: 'tokens', label: 'Token 管理', group: '运营' },
+  { key: 'users', label: '用户管理', group: '运营' },
+  { key: 'sessions', label: '会话管理', group: '运营' },
+  { key: 'leads', label: '咨询线索', group: '运营' },
+  { key: 'scraping', label: '数据抓取设置', group: '数据' },
+  { key: 'pension', label: '社平/计发基数', group: '数据' },
+  { key: 'settings', label: '系统设置', group: '系统' },
+  { key: 'env', label: '环境配置', group: '系统' },
+  { key: 'audit', label: '操作日志', group: '系统' },
+  { key: 'system', label: '系统信息', group: '系统' },
 ];
+
+const TAB_GROUPS = Array.from(new Set(TABS.map((item) => item.group)));
 
 export function AdminConsole() {
   const [loading, setLoading] = useState(true);
@@ -410,39 +415,45 @@ export function AdminConsole() {
               </p>
             </div>
           </div>
-          <nav
-            aria-label="后台模块"
-            className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1"
-          >
-            {TABS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
-                aria-current={tab === item.key ? 'page' : undefined}
-                className={cn(
-                  'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition',
-                  tab === item.key
-                    ? 'bg-season-accent font-semibold text-white shadow-sm'
-                    : 'text-gray-700 hover:bg-season-bg hover:text-season-text',
-                  FOCUS_RING,
-                )}
-              >
-                <span className="truncate">{item.label}</span>
-                {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
-                  <span
-                    className={cn(
-                      'rounded-full px-1.5 py-0.5 text-[11px] leading-none',
-                      tab === item.key
-                        ? 'bg-season-surface/25 text-white'
-                        : 'bg-holiday-legal/10 text-holiday-legal',
-                    )}
-                  >
-                    {overview.pendingApplications}
-                  </span>
-                )}
-              </button>
+          <nav aria-label="后台模块" className="space-y-3">
+            {TAB_GROUPS.map((group) => (
+              <div key={group}>
+                <p className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-gray-600">
+                  {group}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1">
+                  {TABS.filter((item) => item.group === group).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setTab(item.key)}
+                      // 当前模块不能只靠颜色区分：读屏用户需要知道自己在哪一页。
+                      aria-current={tab === item.key ? 'page' : undefined}
+                      className={cn(
+                        'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition',
+                        tab === item.key
+                          ? 'bg-season-accent font-semibold text-white shadow-sm'
+                          : 'text-gray-700 hover:bg-season-bg hover:text-season-text',
+                        FOCUS_RING,
+                      )}
+                    >
+                      <span className="truncate">{item.label}</span>
+                      {item.key === 'approvals' && overview && overview.pendingApplications > 0 && (
+                        <span
+                          className={cn(
+                            'rounded-full px-1.5 py-0.5 text-[11px] leading-none',
+                            tab === item.key
+                              ? 'bg-season-surface/25 text-white'
+                              : 'bg-holiday-legal/10 text-holiday-legal',
+                          )}
+                        >
+                          {overview.pendingApplications}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </nav>
         </div>
@@ -1008,6 +1019,8 @@ export function AdminConsole() {
       )}
 
       {tab === 'audit' && <AuditTab />}
+
+      {tab === 'env' && <EnvConfigTab />}
 
       {tab === 'system' && <SystemTab />}
       </TabErrorBoundary>

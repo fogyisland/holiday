@@ -19,6 +19,7 @@ export interface OpenApiOptions {
 interface PathItem {
   get?: OperationObject;
   post?: OperationObject;
+  put?: OperationObject;
   delete?: OperationObject;
 }
 
@@ -1008,6 +1009,46 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
         operationId: 'getSystemInfo',
         security: [{ ApiKeyAuth: [] }],
         responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+    };
+
+    paths['/admin/env-config'] = {
+      get: {
+        tags: ['后台'],
+        summary: '读取环境配置（模板字段）',
+        description: '按 .env.example 模板列出可配置项；密钥字段只返回是否已配置，不回显明文。',
+        operationId: 'getAdminEnvConfig',
+        security: [{ ApiKeyAuth: [] }],
+        responses: { '200': ok('#/components/schemas/OkEnvelope'), '401': ERROR_RESPONSE },
+      },
+      put: {
+        tags: ['后台'],
+        summary: '保存环境配置并生成 .env',
+        description: '按 .env.example 模板重新生成 .env（保留注释、写入 .env.bak 备份），重启服务后生效。',
+        operationId: 'updateAdminEnvConfig',
+        security: [{ ApiKeyAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  values: {
+                    type: 'object',
+                    additionalProperties: { type: 'string' },
+                  },
+                },
+                required: ['values'],
+              },
+            },
+          },
+        },
+        responses: {
+          '200': ok('#/components/schemas/OkEnvelope'),
+          '400': ERROR_RESPONSE,
+          '401': ERROR_RESPONSE,
+        },
       },
     };
 
