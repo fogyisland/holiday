@@ -10,65 +10,15 @@
       "import": "./dist/index.js",
       "default": "./src/index.ts"
     },
-    "./lunar": {
-      "types": "./dist/lunar.d.ts",
-      "import": "./dist/lunar.js",
-      "default": "./src/lunar.ts"
-    },
     "./holiday-rules": {
       "types": "./dist/holidayRules.d.ts",
       "import": "./dist/holidayRules.js",
       "default": "./src/holidayRules.ts"
     },
-    "./pension": {
-      "types": "./dist/pension.d.ts",
-      "import": "./dist/pension.js",
-      "default": "./src/pension.ts"
-    },
-    "./scheduling": {
-      "types": "./dist/scheduling.d.ts",
-      "import": "./dist/scheduling.js",
-      "default": "./src/scheduling.ts"
-    },
-    "./timetable": {
-      "types": "./dist/timetable.d.ts",
-      "import": "./dist/timetable.js",
-      "default": "./src/timetable.ts"
-    },
-    "./notice": {
-      "types": "./dist/notice.d.ts",
-      "import": "./dist/notice.js",
-      "default": "./src/notice.ts"
-    },
-    "./port": {
-      "types": "./dist/port.d.ts",
-      "import": "./dist/port.js",
-      "default": "./src/port.ts"
-    },
-    "./subjects": {
-      "types": "./dist/subjects.d.ts",
-      "import": "./dist/subjects.js",
-      "default": "./src/subjects.ts"
-    },
-    "./bazi": {
-      "types": "./dist/bazi.d.ts",
-      "import": "./dist/bazi.js",
-      "default": "./src/bazi.ts"
-    },
-    "./horoscope": {
-      "types": "./dist/horoscope.d.ts",
-      "import": "./dist/horoscope.js",
-      "default": "./src/horoscope.ts"
-    },
-    "./almanac": {
-      "types": "./dist/almanac.d.ts",
-      "import": "./dist/almanac.js",
-      "default": "./src/almanac.ts"
-    },
-    "./govCn": {
-      "types": "./dist/govCn.d.ts",
-      "import": "./dist/govCn.js",
-      "default": "./src/govCn.ts"
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./src/*.ts"
     }
   },
   "scripts": {
@@ -80,13 +30,5 @@
   },
   "dependencies": {
     "lunar-javascript": "1.6.12"
-  },
-  "devDependencies": {
-    "typescript": "5.5.4",
-    "vitest": "4.1.12",
-    "@types/node": "22.5.0",
-    "eslint": "8.57.1",
-    "@typescript-eslint/parser": "8.77.0",
-    "@typescript-eslint/eslint-plugin": "8.77.0"
   }
 }
