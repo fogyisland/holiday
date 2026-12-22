@@ -150,6 +150,16 @@ export function SystemInitForm({
     router.refresh();
   }, [alreadyInitialized, onInitialized, router]);
 
+  // 第 4 页初始化完成后短暂展示结果，随后自动跳转到默认首页。
+  useEffect(() => {
+    if (!done || onInitialized) return;
+    const timer = window.setTimeout(() => {
+      router.replace('/');
+      router.refresh();
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [done, onInitialized, router]);
+
   /** 第 1 页：连接数据库并验证，通过后写入 .env 并切换数据库。 */
   async function saveDatabase(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -344,6 +354,7 @@ export function SystemInitForm({
               管理员账号、网站设置与全部种子数据已写入数据库，
               <code>{envFileName}</code> 已写入 <code>is_initialized=true</code>。
             </p>
+            <p className="mt-1 text-xs text-gray-600">初始化完成，正在自动跳转到站点首页…</p>
           </div>
           <dl className="mt-6 grid gap-2 rounded-lg border border-season-border bg-season-bg/50 p-4 text-sm sm:grid-cols-2">
             {stats.map(([label, value]) => (
