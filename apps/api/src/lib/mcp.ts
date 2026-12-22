@@ -1,9 +1,10 @@
 ﻿import type { FastifyInstance } from 'fastify';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-// MCP SDK 的 schema 类型要求 **zod v4**。本站其它接口继续用 zod v3（根导出），
-// 这里单独引一份 v4（以别名 zod4 安装），两套互不影响。
-import { z } from 'zod4';
+// 与站点其它接口共用同一个 zod 实例：MCP SDK 同时支持 zod v3 / v4，
+// 但若依赖树里残留嵌套的旧版 zod，v4 schema 与 SDK 类型会错位（构建报错）。
+// 统一从 'zod' 引入 + 锁文件保持单一版本，避免出现双版本类型冲突。
+import { z } from 'zod';
 import type { DataStore } from '@holiday/db';
 import { buildCalendarDay, buildCalendarMonth, buildCalendarYear, resolveDaysRange, resolveYearDays } from './calendar.js';
 import { generateDaysForYear } from '@holiday/shared/holiday-rules';

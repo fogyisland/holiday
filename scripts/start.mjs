@@ -10,7 +10,7 @@
  *   5. 启动 `apps/api/dist/server.js`，转发 SIGTERM / SIGINT 并等待其优雅停机。
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -68,10 +68,88 @@ function runNpm(args, label) {
   }
 }
 
+function readPackageVersion(packageJsonPath) {
+  try {
+    const pkg = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 收集根包与所有 workspace 声明的直接依赖名，用于校验安装版本是否与锁文件一致。 */
+function collectWorkspaceDependencies() {
+  const names = new Set();
+  const packageFiles = [join(root, 'package.json')];
+  for (const group of ['apps', 'packages']) {
+    const groupDir = join(root, group);
+    if (!existsSync(groupDir)) continue;
+    for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgFile = join(groupDir, entry.name, 'package.json');
+      if (existsSync(pkgFile)) packageFiles.push(pkgFile);
+    }
+  }
+  for (const file of packageFiles) {
+    try {
+      const pkg = JSON.parse(readFileSync(file, 'utf8'));
+      for (const name of Object.keys({
+        ...pkg.dependencies,
+        ...pkg.devDependencies,
+        ...pkg.optionalDependencies,
+      })) {
+        names.add(name);
+      }
+    } catch (error) {
+      console.error(`[start] 读取 ${file} 失败：${error.message}`);
+    }
+  }
+  return [...names];
+}
+
+/**
+ * 检查依赖树是否与 package-lock.json 一致。
+ * 典型场景：升级依赖后沿用旧 node_modules，导致 SDK 解析到嵌套的 zod v3、
+ * 业务代码解析到 zod v4，tsc 报类型不兼容（TS2322）。发现不一致时自动重装。
+ */
+function checkDependencyTree() {
+  if (!existsSync(join(root, 'node_modules'))) {
+    return { isFresh: false, reason: '未安装 node_modules' };
+  }
+  if (existsSync(join(root, 'node_modules', '@modelcontextprotocol', 'sdk', 'node_modules', 'zod'))) {
+    return { isFresh: false, reason: '@modelcontextprotocol/sdk 下存在嵌套 zod（旧依赖树残留）' };
+  }
+  const lockPath = join(root, 'package-lock.json');
+  if (!existsSync(lockPath)) return { isFresh: true, reason: '' };
+
+  let lock;
+  try {
+    lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  } catch (error) {
+    console.error(`[start] package-lock.json 解析失败：${error.message}`);
+    return { isFresh: false, reason: 'package-lock.json 无法解析' };
+  }
+  const lockPackages = lock.packages ?? {};
+  for (const name of collectWorkspaceDependencies()) {
+    const expected = lockPackages[`node_modules/${name}`]?.version;
+    if (!expected) continue;
+    const installed = readPackageVersion(join(root, 'node_modules', ...name.split('/'), 'package.json'));
+    // 未提升到根目录的依赖可能合法嵌套在 workspace 下，不据此误判。
+    if (installed === null) continue;
+    if (installed !== expected) {
+      return { isFresh: false, reason: `${name} 已安装 ${installed}，锁文件要求 ${expected}` };
+    }
+  }
+  return { isFresh: true, reason: '' };
+}
+
 function ensureBuildArtifacts() {
-  const hasNodeModules = existsSync(join(root, 'node_modules'));
-  if (!hasNodeModules) {
+  const dependencyState = checkDependencyTree();
+  let shouldBuild = false;
+  if (!dependencyState.isFresh) {
+    console.log(`[start] 依赖树与锁文件不一致（${dependencyState.reason}），执行 npm ci ...`);
     runNpm(['ci', '--no-audit', '--no-fund'], '安装依赖');
+    shouldBuild = true;
   }
 
   const required = [
@@ -80,9 +158,9 @@ function ensureBuildArtifacts() {
     serverEntry,
   ];
   const missing = required.filter((path) => !existsSync(path));
-  if (missing.length === 0) return;
+  if (!shouldBuild && missing.length === 0) return;
 
-  console.log('[start] 检测到构建产物缺失，开始构建后端 ...');
+  if (missing.length > 0) console.log('[start] 检测到构建产物缺失，开始构建后端 ...');
   runNpm(['run', 'build', '--workspace', '@holiday/shared'], '构建 @holiday/shared');
   runNpm(['run', 'build', '--workspace', '@holiday/db'], '构建 @holiday/db');
   runNpm(['run', 'build', '--workspace', '@holiday/api'], '构建 @holiday/api');
