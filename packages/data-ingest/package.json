@@ -4,7 +4,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": "./dist/index.js" },
+  "exports": {
+    ".": "./dist/index.js"
+  },
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
@@ -15,14 +17,14 @@
     "@holiday/shared": "*",
     "@holiday/db": "*",
     "lunar-javascript": "1.6.12",
-    "cheerio": "1.0.0"
+    "cheerio": "1.2.0"
   },
   "devDependencies": {
     "typescript": "5.5.4",
-    "vitest": "2.0.5",
+    "vitest": "4.1.12",
     "@types/node": "22.5.0",
     "eslint": "8.57.1",
-    "@typescript-eslint/parser": "8.67.0",
-    "@typescript-eslint/eslint-plugin": "8.67.0"
+    "@typescript-eslint/parser": "8.77.0",
+    "@typescript-eslint/eslint-plugin": "8.77.0"
   }
 }

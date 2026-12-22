@@ -2,8 +2,12 @@ import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
 export default defineConfig({
-  esbuild: {
-    jsx: 'automatic',
+  // Vite 8 默认用 Oxc 做 TS/JSX 转换（esbuild 选项已弃用）。
+  oxc: {
+    jsx: {
+      runtime: 'automatic',
+      importSource: 'react',
+    },
   },
   test: {
     environment: 'jsdom',
