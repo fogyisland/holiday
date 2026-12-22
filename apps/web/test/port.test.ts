@@ -34,6 +34,14 @@ describe('端口一致性', () => {
     const source = readFileSync(join(root, 'scripts', 'api.sh'), 'utf8');
     expect(source).toContain("package.json').config?.port");
     expect(source).not.toMatch(/PORT="\$\{PORT:-\d+\}"/);
+    expect(source).toContain('exec node "$REPO_ROOT/scripts/start.mjs"');
+  });
+
+  it('根构建在成功后写入源码指纹', () => {
+    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      scripts?: Record<string, string>;
+    };
+    expect(manifest.scripts?.postbuild).toBe('node scripts/build-state.mjs write');
   });
 
   it('API 的默认端口来自共享配置', () => {

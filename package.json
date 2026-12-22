@@ -14,8 +14,9 @@
   },
   "scripts": {
     "build": "npm run build --workspace @holiday/shared --workspace @holiday/db && npm run build --workspaces --if-present",
+    "postbuild": "node scripts/build-state.mjs write",
     "pretest": "npm run build --workspace @holiday/shared --workspace @holiday/db --workspace @holiday/data-ingest",
-    "test": "npm test --workspaces --if-present",
+    "test": "node --test scripts/build-state.test.mjs && npm test --workspaces --if-present",
     "test:watch": "npm run test:watch --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",

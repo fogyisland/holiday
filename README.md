@@ -328,9 +328,15 @@ npm start               # 跨平台启动入口（等价于 api.sh，自动补�
 
 `npm start`（`scripts/start.mjs`）会以仓库根目录为工作目录，读取根目录 `.env`，
 未设置时补齐 `PORT`（取 `package.json` 的 `config.port`）、`HOST`、`LOG_LEVEL`、
-`WEB_APP_DIR`、`DB_PATH` 默认值；缺少 `node_modules` 会先 `npm ci`，缺少
-`packages/shared|db` 或 `apps/api` 的构建产物会自动构建，站点未构建时只提供 API。
-收到 `SIGINT` / `SIGTERM` 时会把信号交给服务进程并等待优雅停机完成。
+`WEB_APP_DIR`、`DB_PATH` 默认值；缺少 `node_modules` 或依赖树与锁文件不一致时
+会先 `npm ci`。每次构建完成后会把源码指纹写入 `apps/api/dist/.build-fingerprint`，
+启动时若发现构建产物缺失，或源码指纹与当前源码不一致（例如覆盖上传了新源码但
+服务器仍保留旧 `dist/`、`.next/`），会自动执行完整 `npm run build`（含站点前端），
+因此不会继续提供旧页面。站点未构建时只提供 API。收到 `SIGINT` / `SIGTERM` 时会把
+信号交给服务进程并等待优雅停机完成。
+
+> 服务器上的服务必须通过 `npm start` 或 `./scripts/api.sh` 启动，才能获得自动重建能力；
+> 直接运行 `node apps/api/dist/server.js` 会跳过源码指纹校验，覆盖源码后仍会运行旧构建。
 
 Windows 下可用 `powershell -ExecutionPolicy Bypass -File scripts\start-service.ps1`
 在后台隐藏启动（端口已监听时自动跳过），日志写入 `logs/service.out.log` 与
@@ -390,7 +396,13 @@ npm run sync:up     # 先跑 build / lint / typecheck / test 质量门禁，通�
 
 脚本 `scripts/sync-up.mjs` 只有在四项本地验证全部通过后才会清空并重建
 `up/holiday/`（部署目录，已在 `.gitignore` 中忽略，不进版本库）。
-服务器端只需在部署目录执行 `npm ci && npm run build && npm run start`。
+部署包只包含源码与构建脚本，不包含 `dist/`、`.next/`、`node_modules/` 和 `.env`。
+
+服务器覆盖上传后，在部署目录重启服务即可（`npm start` 或 `./scripts/api.sh`）：
+启动脚本会通过源码指纹检测到旧构建产物并自动执行 `npm ci` / `npm run build`。
+也可以手动执行 `npm ci && npm run build && npm start`。覆盖上传后必须重启进程，
+仍在运行的旧进程不会自动切换页面；若浏览器或反向代理缓存了旧 HTML/JS，请强刷
+（`Ctrl+F5`）或清理代理缓存。
 
 ### 首次部署
 

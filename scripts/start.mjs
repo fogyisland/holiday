@@ -5,15 +5,17 @@
  * 行为：
  *   1. 以仓库根目录为工作目录（`.env`、`data/holiday.db`、`apps/web` 都相对根目录解析）；
  *   2. 未显式设置时补齐默认环境变量（PORT / HOST / LOG_LEVEL / WEB_APP_DIR / DB_PATH）；
- *   3. 缺少依赖时执行 `npm ci`，缺少 dist 构建产物时自动构建 shared / db / api；
- *   4. 站点未构建时只提供 API，并提示构建命令；
- *   5. 启动 `apps/api/dist/server.js`，转发 SIGTERM / SIGINT 并等待其优雅停机。
+ *   3. 缺少依赖或依赖树与锁文件不一致时执行 `npm ci`；
+ *   4. 构建产物缺失或源码指纹变化时自动完整构建（shared / db / api / web）；
+ *   5. 站点未构建时只提供 API，并提示构建命令；
+ *   6. 启动 `apps/api/dist/server.js`，转发 SIGTERM / SIGINT 并等待其优雅停机。
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEnvValue } from './env-utils.mjs';
+import { checkBuildState, writeBuildFingerprint } from './build-state.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '..');
@@ -144,7 +146,13 @@ function checkDependencyTree() {
   return { isFresh: true, reason: '' };
 }
 
-function ensureBuildArtifacts() {
+function resolveWebAppDir() {
+  if (process.env.WEB_APP_DIR === '') return null;
+  if (process.env.WEB_APP_DIR !== undefined) return resolve(root, process.env.WEB_APP_DIR);
+  return join(root, 'apps', 'web');
+}
+
+function ensureBuildArtifacts(webAppDir) {
   const dependencyState = checkDependencyTree();
   let shouldBuild = false;
   if (!dependencyState.isFresh) {
@@ -153,18 +161,13 @@ function ensureBuildArtifacts() {
     shouldBuild = true;
   }
 
-  const required = [
-    join(root, 'packages', 'shared', 'dist'),
-    join(root, 'packages', 'db', 'dist'),
-    serverEntry,
-  ];
-  const missing = required.filter((path) => !existsSync(path));
-  if (!shouldBuild && missing.length === 0) return;
+  const buildState = checkBuildState(root, { webAppDir });
+  if (!shouldBuild && buildState.isFresh) return;
 
-  if (missing.length > 0) console.log('[start] 检测到构建产物缺失，开始构建后端 ...');
-  runNpm(['run', 'build', '--workspace', '@holiday/shared'], '构建 @holiday/shared');
-  runNpm(['run', 'build', '--workspace', '@holiday/db'], '构建 @holiday/db');
-  runNpm(['run', 'build', '--workspace', '@holiday/api'], '构建 @holiday/api');
+  const reason = buildState.isFresh ? '依赖已更新' : buildState.reason;
+  console.log(`[start] ${reason}，开始构建全部产物（含站点前端）...`);
+  runNpm(['run', 'build'], '构建全部产物');
+  writeBuildFingerprint(root);
 }
 
 function buildEnv() {
@@ -193,7 +196,7 @@ function main() {
     const siteUrl = readEnvValue(root, 'SITE_URL');
     if (siteUrl) process.env.SITE_URL = siteUrl;
   }
-  ensureBuildArtifacts();
+  ensureBuildArtifacts(resolveWebAppDir());
   const env = buildEnv();
 
   const webBuilt = isWebBuilt(env.WEB_APP_DIR);

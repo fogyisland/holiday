@@ -7,7 +7,9 @@
  *   2. 通过后把源码树（tracked + 未忽略的新文件）复制到 up/holiday/；
  *   3. 打印同步时间与文件数/体积。
  *
- * 服务器端只负责 `npm ci && npm run build && npm run start`，不做额外验证。
+ * 部署包只包含源码与构建脚本（不含 dist/.next/node_modules/.env）。
+ * 服务器覆盖上传后重启（`npm start` 或 `./scripts/api.sh`）即可：
+ * 启动脚本会比对源码指纹，发现旧构建产物时自动执行 `npm run build`。
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
