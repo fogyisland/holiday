@@ -30,6 +30,8 @@ import { loadApiKeys, hasValidKey, resolveCredential, tokenKindsFor, type ApiKey
 import { acquireStore } from './lib/db.js';
 import { registerNextSite } from './lib/nextSite.js';
 import { createInitState } from './lib/initState.js';
+import { installGracefulShutdown } from './lib/shutdown.js';
+import { applySecurityHeadersToReply } from './lib/securityHeaders.js';
 import { registerMcp } from './lib/mcp.js';
 import type { HostResolver, UpstreamFetcher } from './routes/proxy.js';
 import { DEFAULT_PORT } from '@holiday/shared/port';
@@ -287,7 +289,7 @@ async function registerRoutes(
   };
 
   await app.register(rateLimit, {
-    max: async (req: unknown, key: string) => {
+    max: async (req: unknown, _key: string) => {
       const request = req as Parameters<typeof hasValidKey>[0];
       const klass = classifyRateLimit(request.url);
       if (klass === 'site') return SITE_RATE_LIMIT;
@@ -324,12 +326,15 @@ async function registerRoutes(
       typeof headerVal === 'string' && /^[\w-]{1,64}$/.test(headerVal) ? headerVal : randomUUID();
     req.headers['x-request-id'] = requestId;
     reply.header('X-Request-Id', requestId);
+    // 安全响应头：API 响应与重定向都会带上（站点页面由 Next 写 raw，
+    // 走 `nextSite.ts` 里的 `applySecurityHeadersToRaw`）。
+    applySecurityHeadersToReply(reply, req.protocol === 'https');
     const klass = classifyRateLimit(req.url);
     const cred = await resolveCredential(req, store, apiKeys, tokenKindsFor(klass));
     reply.header('X-RateLimit-Class', cred.keyed ? 'keyed' : 'anonymous');
   });
 
-  await app.register(healthRoutes);
+  await app.register(healthRoutes, { db: store });
   await app.register(daysRoutes, { db: store, scope });
   await app.register(almanacRoutes, { db: store });
   await app.register(horoscopeRoutes, { db: store });
@@ -408,11 +413,15 @@ if (isMainModule()) {
   process.env.PORT = String(port);
   process.env.API_BASE_URL ??= `http://127.0.0.1:${port}`;
   buildServer(dbPath, { webAppDir, envFile })
-    .then((app) => {
-      app.listen({ port, host }).catch((err) => {
+    .then(async (app) => {
+      try {
+        await app.listen({ port, host });
+      } catch (err) {
         console.error(err);
         process.exit(1);
-      });
+      }
+      // 停机能优雅收尾：等在途请求结束、关数据库句柄，而不是被信号硬杀。
+      installGracefulShutdown(app);
     })
     .catch((err) => {
       console.error(err);

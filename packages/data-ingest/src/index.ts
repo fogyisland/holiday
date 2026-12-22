@@ -10,7 +10,6 @@ import { dateRange } from '@holiday/shared';
 // 走子路径导入：`@holiday/shared` 的主入口**不**导出 `holidayRules`，
 // 因为它依赖 lunar-javascript，而 web 端从主入口取类型——
 // 让主入口带上农历库会把 400KB 打进前端 bundle。
-import { generateStatutoryHolidays } from '@holiday/shared/holiday-rules';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync } from 'node:fs';

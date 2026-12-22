@@ -84,12 +84,6 @@ export interface MajorGroup {
   careers?: string;
 }
 
-const req = (
-  required: SubjectId[] = [],
-  anyOf: SubjectId[] = [],
-  forbidden: SubjectId[] = [],
-): Requirement => ({ required, anyOf, forbidden });
-
 /**
  * 专业大类与选科要求表。
  *

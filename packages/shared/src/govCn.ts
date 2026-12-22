@@ -22,7 +22,6 @@ import { parseNoticeHtml, type ParsedNotice } from './notice.js';
  */
 
 const UA = 'HolidaySite/1.0 (+https://github.com/holiday-site)';
-const BASE_URL = 'https://www.gov.cn';
 /** 中国政府网站内检索接口（公开、无需 key）。 */
 export const SEARCH_API = 'https://sousuo.www.gov.cn/search-gov/data';
 

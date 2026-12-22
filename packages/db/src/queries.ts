@@ -302,6 +302,9 @@ export function createQueries(db: Database.Database) {
     listUserRecords: db.prepare<[string, number]>(
       `SELECT * FROM user_records WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
     ),
+    countUserRecords: db.prepare<[string]>(
+      `SELECT COUNT(*) AS count FROM user_records WHERE user_id = ?`,
+    ),
     deleteUserRecord: db.prepare<[string, string]>(`DELETE FROM user_records WHERE id = ? AND user_id = ?`),
   };
 
@@ -925,6 +928,9 @@ export function createQueries(db: Database.Database) {
     listUserRecords(userId: string, limit = 100): UserSavedRecord[] {
       const rows = stmts.listUserRecords.all(userId, limit) as UserSavedRecordRow[];
       return rows.map(rowToUserSavedRecord);
+    },
+    countUserRecords(userId: string): number {
+      return (stmts.countUserRecords.get(userId) as { count: number }).count;
     },
     deleteUserRecord(id: string, userId: string): boolean {
       return stmts.deleteUserRecord.run(id, userId).changes > 0;

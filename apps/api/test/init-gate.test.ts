@@ -182,6 +182,9 @@ describe('初始化门禁（挂在站点路由上）', () => {
       const homeAfter = await app.inject({ method: 'GET', url: '/' });
       expect(homeAfter.statusCode).toBe(200);
       expect(homeAfter.body).toBe('next:/');
+      // 站点页面走 Next 直写 raw，安全头必须也落到这条响应上
+      expect(homeAfter.headers['x-content-type-options']).toBe('nosniff');
+      expect(String(homeAfter.headers['content-security-policy'])).toContain("default-src 'self'");
 
       // 再次初始化被拒绝
       const again = await app.inject({

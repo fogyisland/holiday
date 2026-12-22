@@ -6,7 +6,6 @@ import {
   subjectsOfStage,
   weeklyTotalForGrade,
 } from '@holiday/shared/timetable';
-import { LOCAL_ORIGIN } from '@holiday/shared/port';
 
 /**
  * 排课端点。

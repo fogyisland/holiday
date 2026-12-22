@@ -95,7 +95,8 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
     '/health': {
       get: {
         tags: ['系统'],
-        summary: '健康检查',
+        summary: '存活探针',
+        description: '只证明进程还在运行，不访问数据库。',
         operationId: 'getHealth',
         responses: {
           '200': {
@@ -112,6 +113,33 @@ export function buildOpenApiDocument(options: OpenApiOptions): Record<string, un
               },
             },
           },
+        },
+      },
+    },
+    '/health/ready': {
+      get: {
+        tags: ['系统'],
+        summary: '就绪探针',
+        description: '查一次数据库；数据库不可用或超时返回 503。',
+        operationId: 'getReady',
+        responses: {
+          '200': {
+            description: '服务就绪',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    status: { type: 'string', example: 'ready' },
+                    database: { type: 'string', example: 'ok' },
+                    latencyMs: { type: 'integer' },
+                    timestamp: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          },
+          '503': ERROR_RESPONSE,
         },
       },
     },

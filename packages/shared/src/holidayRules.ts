@@ -124,7 +124,7 @@ export function applyOfficialOverrides(
   sourceUrl: string | null = null,
 ): Day[] {
   const map = new Map(days.map((d) => [d.date, d] as const));
-  const overrideSource: 'official' = 'official';
+  const overrideSource = 'official' as const;
   const year = days[0]?.year ?? new Date().getFullYear();
   const statutory = generateStatutoryHolidays(year);
 
@@ -207,7 +207,7 @@ export function generateDaysForYear(year: number): Day[] {
 
     let dayType: 'work' | 'rest' | 'legal';
     let isLegalHoliday = false;
-    let isObservedOff = false;
+    const isObservedOff = false;
 
     if (holidayName) {
       dayType = 'legal';

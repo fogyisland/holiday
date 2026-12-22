@@ -295,6 +295,7 @@ export interface EndpointDoc {
 
 export const ENDPOINTS: readonly EndpointDoc[] = [
   { method: 'GET', path: '/health', summary: '健康检查', auth: 'none' },
+  { method: 'GET', path: '/health/ready', summary: '就绪检查（含数据库）', auth: 'none' },
   { method: 'GET', path: '/days/today', summary: '今日信息与下一个法定节假日', auth: 'none' },
   { method: 'GET', path: '/days', summary: '按年或按区间取每日条目', auth: 'none' },
   { method: 'GET', path: '/holidays', summary: '某年的法定假期区段清单', auth: 'none' },

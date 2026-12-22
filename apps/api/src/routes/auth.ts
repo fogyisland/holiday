@@ -22,7 +22,7 @@ import { createInitState, type InitState } from '../lib/initState.js';
 const initSchema = z.object({
   username: z.string().trim().min(2, '管理员用户名至少 2 个字符').max(40),
   email: z.string().trim().email('请输入有效邮箱').max(120),
-  password: z.string().min(6, '密码至少 6 位').max(128),
+  password: z.string().min(8, '密码至少 8 位').max(128),
   siteName: z.string().trim().min(1).max(60).optional(),
   siteDescription: z.string().trim().max(240).optional(),
   allowRegistration: z.boolean().optional(),
@@ -36,7 +36,7 @@ const initSchema = z.object({
 const registerSchema = z.object({
   username: z.string().trim().min(2, '用户名至少 2 个字符').max(40),
   email: z.string().trim().email('请输入有效邮箱').max(120),
-  password: z.string().min(6, '密码至少 6 位').max(128),
+  password: z.string().min(8, '密码至少 8 位').max(128),
 });
 
 const loginSchema = z.object({
@@ -57,8 +57,8 @@ const testDbSchema = z.object({
 /**
  * 修改密码的请求体。
  *
- * 新密码要求至少 8 位：初始化接口允许 6 位是为了降低「第一次设置」的门槛，
- * 但**长期密码**不该那么弱。
+ * 新密码与初始化 / 注册保持同一套策略：至少 8 位。
+ * 过去初始化与注册只要求 6 位、改密码却要 8 位——新账号反而更弱。
  */
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, '请输入当前密码'),
@@ -79,6 +79,69 @@ export default async function authRoutes(
         return settings.initialized || (await db.countUsers()) > 0;
       },
     });
+
+  /**
+   * 登录失败退避（**账号级**）。
+   *
+   * IP 级限流（30 次/分钟）挡不住分布式撞库：N 个 IP 每个试几次就够了。
+   * 这里再按「登录名」加一层：连续失败 5 次开始退避，之后每次失败退避翻倍，
+   * 最长 15 分钟；登录成功即清零。
+   *
+   * 只存在内存里（单进程部署够用）；重启即清零，不影响安全性。
+   */
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const MAX_LOGIN_FAILURES = 5;
+  const BASE_LOCKOUT_MS = 60 * 1000;
+  const MAX_LOCKOUT_MS = 15 * 60 * 1000;
+  const MAX_TRACKED_LOGINS = 5000;
+  const loginFailures = new Map<
+    string,
+    { count: number; firstFailureAt: number; blockedUntil: number }
+  >();
+
+  const pruneLoginFailures = (now: number): void => {
+    for (const [key, state] of loginFailures) {
+      if (now - state.firstFailureAt > LOGIN_WINDOW_MS && state.blockedUntil <= now) {
+        loginFailures.delete(key);
+      }
+    }
+    // 随机用户名可能把 Map 撑爆：超过上限时删掉最旧的条目。
+    while (loginFailures.size > MAX_TRACKED_LOGINS) {
+      const oldest = loginFailures.keys().next().value;
+      if (oldest === undefined) break;
+      loginFailures.delete(oldest);
+    }
+  };
+
+  const getLoginFailure = (
+    key: string,
+    now: number,
+  ): { count: number; firstFailureAt: number; blockedUntil: number } | undefined => {
+    const state = loginFailures.get(key);
+    if (!state) return undefined;
+    if (state.blockedUntil <= now && now - state.firstFailureAt > LOGIN_WINDOW_MS) {
+      loginFailures.delete(key);
+      return undefined;
+    }
+    return state;
+  };
+
+  const recordLoginFailure = (key: string, now: number): void => {
+    pruneLoginFailures(now);
+    const existing = getLoginFailure(key, now);
+    const state = existing
+      ? { ...existing, count: existing.count + 1 }
+      : { count: 1, firstFailureAt: now, blockedUntil: 0 };
+    if (state.count >= MAX_LOGIN_FAILURES) {
+      const over = state.count - MAX_LOGIN_FAILURES;
+      state.blockedUntil = now + Math.min(MAX_LOCKOUT_MS, BASE_LOCKOUT_MS * 2 ** over);
+    }
+    loginFailures.set(key, state);
+  };
+
+  const clearLoginFailures = (key: string): void => {
+    loginFailures.delete(key);
+  };
 
   /** 公开系统状态（不含敏感配置）。 */
   app.get('/api/v1/system/status', async (_req, reply) => {
@@ -422,6 +485,20 @@ export default async function authRoutes(
         });
       }
       const { login, password } = parsed.data;
+      const loginKey = login.trim().toLowerCase();
+      const now = Date.now();
+      const failure = getLoginFailure(loginKey, now);
+      if (failure && failure.blockedUntil > now) {
+        const retryAfterSec = Math.ceil((failure.blockedUntil - now) / 1000);
+        reply.header('Retry-After', String(retryAfterSec));
+        return reply.status(429).send({
+          error: {
+            code: 'TOO_MANY_ATTEMPTS',
+            message: '登录失败次数过多，请稍后再试',
+            requestId: req.id,
+          },
+        });
+      }
       const user =
         (await db.getUserByLogin(login)) ?? (await db.getUserByLogin(login.toLowerCase()));
 
@@ -444,6 +521,7 @@ export default async function authRoutes(
       }
 
       if (!user || !passwordOk) {
+        recordLoginFailure(loginKey, Date.now());
         return reply.status(401).send({
           error: {
             code: 'INVALID_CREDENTIALS',
@@ -462,6 +540,8 @@ export default async function authRoutes(
         });
       }
 
+      // 登录成功：清掉这个账号的失败计数。
+      clearLoginFailures(loginKey);
       await db.touchUserLogin(user.id);
       const token = generateSessionToken();
       await db.createSession(token, user.id, new Date(Date.now() + SESSION_TTL_MS).toISOString());

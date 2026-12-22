@@ -11,12 +11,48 @@ const createAppSchema = z.object({
   requestedRateLimit: z.number().int().min(60).max(6000).optional(),
 });
 
-const createRecordSchema = z.object({
-  kind: z.enum(['pay', 'pension', 'schedule', 'timetable', 'subjects']),
-  title: z.string().trim().min(1, '请填写记录标题').max(120),
-  input: z.unknown(),
-  result: z.unknown(),
-});
+/**
+ * 保存记录的硬上限。
+ *
+ * `input` / `result` 是任意 JSON（`z.unknown()`），过去**没有任何上限**：
+ * 一次请求就能往库里塞接近 1MB（Fastify 默认 bodyLimit）的数据，
+ * 每用户条数也不限——登录用户可以把数据库写爆。
+ */
+const MAX_RECORD_JSON_BYTES = 32 * 1024;
+const MAX_RECORDS_PER_USER = 200;
+
+/** 序列化后的字节数；不可序列化（循环引用等）按超限处理。 */
+function jsonBytes(value: unknown): number {
+  try {
+    return Buffer.byteLength(JSON.stringify(value ?? {}), 'utf8');
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+const createRecordSchema = z
+  .object({
+    kind: z.enum(['pay', 'pension', 'schedule', 'timetable', 'subjects']),
+    title: z.string().trim().min(1, '请填写记录标题').max(120),
+    input: z.unknown(),
+    result: z.unknown(),
+  })
+  .superRefine((data, ctx) => {
+    if (jsonBytes(data.input) > MAX_RECORD_JSON_BYTES) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['input'],
+        message: `记录输入过大（上限 ${MAX_RECORD_JSON_BYTES / 1024}KB）`,
+      });
+    }
+    if (jsonBytes(data.result) > MAX_RECORD_JSON_BYTES) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['result'],
+        message: `记录结果过大（上限 ${MAX_RECORD_JSON_BYTES / 1024}KB）`,
+      });
+    }
+  });
 
 export default async function tokenRoutes(
   app: FastifyInstance,
@@ -154,6 +190,16 @@ export default async function tokenRoutes(
         error: {
           code: 'INVALID_BODY',
           message: parsed.error.issues[0]?.message ?? '记录参数无效',
+          requestId: req.id,
+        },
+      });
+    }
+    // 每用户条数配额：没有它的话，登录用户可以把数据库无限写大。
+    if ((await db.countUserRecords(user.id)) >= MAX_RECORDS_PER_USER) {
+      return reply.status(409).send({
+        error: {
+          code: 'RECORD_LIMIT_REACHED',
+          message: `已保存的记录达到上限（${MAX_RECORDS_PER_USER} 条），请先删除旧记录`,
           requestId: req.id,
         },
       });

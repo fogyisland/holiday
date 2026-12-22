@@ -1173,6 +1173,13 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
       const rows = await q<Array<Record<string, unknown>>>('SELECT * FROM user_records WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT ?', [userId, limit]);
       return rows.map((r) => ({ id: String(r.id), userId: String(r.user_id), kind: r.kind as UserSavedRecord['kind'], title: String(r.title), inputJson: String(r.input_json), resultJson: String(r.result_json), createdAt: toIsoString(r.created_at) }));
     },
+    async countUserRecords(userId: string): Promise<number> {
+      const rows = await q<Array<{ count: number }>>(
+        'SELECT COUNT(*) AS count FROM user_records WHERE user_id = ?',
+        [userId],
+      );
+      return Number(rows[0]?.count ?? 0);
+    },
     async deleteUserRecord(id: string, userId: string): Promise<boolean> {
       const result = await q<{ affectedRows?: number }>('DELETE FROM user_records WHERE id=? AND user_id=?', [id, userId]);
       return Number(result.affectedRows ?? 0) > 0;

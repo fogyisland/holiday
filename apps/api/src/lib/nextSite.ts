@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { existsSync } from 'node:fs';
 import type { InitState } from './initState.js';
+import { applySecurityHeadersToRaw } from './securityHeaders.js';
 
 /**
  * 把 Next.js 站点**嵌入同一个进程**，与 API 共用 :3000。
@@ -183,6 +184,9 @@ export async function registerNextSite(
           }
         }
       }
+      // 安全响应头：Next 直接往原始 socket 上写响应，Fastify 的 reply.header
+      // 到不了那条响应上 —— 必须在交给 Next 之前直接写到 raw 上。
+      applySecurityHeadersToRaw(reply.raw, req.protocol === 'https');
       // Next 直接往原始 socket 上写响应，Fastify 不再序列化。
       return handle(req.raw, reply.raw) as unknown as Promise<FastifyReply>;
     },

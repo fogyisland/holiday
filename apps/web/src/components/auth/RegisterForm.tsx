@@ -86,12 +86,12 @@ export function RegisterForm() {
         <input
           type="password"
           required
-          minLength={6}
+          minLength={8}
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className={INPUT_CLASS}
-          placeholder="至少 6 位"
+          placeholder="至少 8 位"
         />
       </label>
       <label className="block text-sm">
@@ -99,7 +99,7 @@ export function RegisterForm() {
         <input
           type="password"
           required
-          minLength={6}
+          minLength={8}
           autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}

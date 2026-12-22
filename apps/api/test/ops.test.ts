@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { DataStore } from '@holiday/db';
 import { buildServer, parseTrustProxy } from '../src/server.js';
 import { readEnvFileValue, writeEnvFileValue } from '../src/lib/initState.js';

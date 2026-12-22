@@ -296,11 +296,11 @@ export function SystemInitForm({
           <input
             type="password"
             required
-            minLength={6}
+            minLength={8}
             value={form.password}
             onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
             className={INPUT_CLASS}
-            placeholder="至少 6 位"
+            placeholder="至少 8 位"
           />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">

@@ -46,8 +46,6 @@ import { calculatePay } from '@holiday/shared';
  * 走 REST 接口，不进 MCP——AI 不该有改生产数据的权限。
  */
 
-const YEAR_RE = /^\d{4}$/;
-
 /** 把结果包成 MCP 的文本内容。 */
 function text(value: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return {

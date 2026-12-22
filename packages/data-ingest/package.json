@@ -9,7 +9,7 @@
     "build": "tsc",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "echo \"no lint\""
+    "lint": "eslint src test --ext .ts --max-warnings=0"
   },
   "dependencies": {
     "@holiday/shared": "*",
@@ -20,6 +20,9 @@
   "devDependencies": {
     "typescript": "5.5.4",
     "vitest": "2.0.5",
-    "@types/node": "22.5.0"
+    "@types/node": "22.5.0",
+    "eslint": "8.57.1",
+    "@typescript-eslint/parser": "8.67.0",
+    "@typescript-eslint/eslint-plugin": "8.67.0"
   }
 }

@@ -60,11 +60,24 @@ describe('MCP 服务', () => {
     await db.saveSystemSettings({ requireTokenForMcp: true }, 'test');
   });
 
+  /** MCP JSON-RPC 响应的最小形状（测试用）。 */
+  interface JsonRpcBody {
+    result: {
+      serverInfo: { name?: string };
+      capabilities: { tools?: unknown };
+      tools?: unknown;
+      resources?: unknown;
+      content: Array<{ text: string }>;
+      isError?: boolean;
+    };
+    error?: { code?: unknown; message?: string };
+  }
+
   async function rpc(
     method: string,
     params: unknown,
     headers: Record<string, string> = {},
-  ): Promise<{ status: number; body: any }> {
+  ): Promise<{ status: number; body: JsonRpcBody }> {
     const res = await app.inject({
       method: 'POST',
       url: '/mcp',
@@ -80,7 +93,7 @@ describe('MCP 服务', () => {
   }
 
   /** 带有效 MCP Token 的 RPC。 */
-  async function rpcAuthed(method: string, params: unknown): Promise<any> {
+  async function rpcAuthed(method: string, params: unknown): Promise<JsonRpcBody> {
     const res = await rpc(method, params, { 'x-api-key': mcpToken });
     expect(res.status, `RPC ${method} 失败：${JSON.stringify(res.body).slice(0, 200)}`).toBe(200);
     return res.body;
