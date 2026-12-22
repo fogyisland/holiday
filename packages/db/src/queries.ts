@@ -369,6 +369,35 @@ export function createQueries(db: Database.Database) {
         isMakeupWork: day.isMakeupWork ? 1 : 0,
       } as unknown as Day);
     },
+    /** 批量写入年度种子（初始化第 4 页一次性同步完成，避免上万次异步往返）。 */
+    bulkUpsertYearData(payload: {
+      days: Day[];
+      almanac: Almanac[];
+      horoscope: Horoscope[];
+    }): void {
+      for (const day of payload.days) {
+        stmts.upsertDay.run({
+          ...day,
+          isLegalHoliday: day.isLegalHoliday ? 1 : 0,
+          isObservedOff: day.isObservedOff ? 1 : 0,
+          isMakeupWork: day.isMakeupWork ? 1 : 0,
+        } as unknown as Day);
+      }
+      for (const row of payload.almanac) {
+        const bind: AlmanacBind = {
+          ...row,
+          yi: JSON.stringify(row.yi),
+          ji: JSON.stringify(row.ji),
+          jishen: JSON.stringify(row.jishen),
+          xiongshen: JSON.stringify(row.xiongshen),
+          pengzu: JSON.stringify(row.pengzu),
+        };
+        stmts.upsertAlmanac.run(bind);
+      }
+      for (const row of payload.horoscope) {
+        stmts.upsertHoroscope.run(row);
+      }
+    },
     getDayByDate(date: string): Day | null {
       const row = stmts.getDayByDate.get(date) as DayRow | undefined;
       return row ? rowToDay(row) : null;

@@ -457,6 +457,120 @@ export function createMysqlQueries(pool: MysqlPoolLike) {
       }));
     },
 
+    /** 批量写入年度种子（初始化第 4 页使用，分块多行 INSERT 大幅减少往返）。 */
+    async bulkUpsertYearData(payload: {
+      days: Day[];
+      almanac: Almanac[];
+      horoscope: Horoscope[];
+    }): Promise<void> {
+      const chunkSize = 200;
+      for (let i = 0; i < payload.days.length; i += chunkSize) {
+        const chunk = payload.days.slice(i, i + chunkSize);
+        const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const params = chunk.flatMap((day) => [
+          day.date,
+          day.year,
+          day.isLegalHoliday ? 1 : 0,
+          day.isObservedOff ? 1 : 0,
+          day.isMakeupWork ? 1 : 0,
+          day.holidayName,
+          day.dayType,
+          day.payMultiplier,
+          day.source,
+          day.sourceUrl,
+          day.notes,
+        ]);
+        await q(
+          `INSERT INTO days (date, year, is_legal_holiday, is_observed_off, is_makeup_work,
+                             holiday_name, day_type, pay_multiplier, source, source_url, notes)
+           VALUES ${placeholders}
+           ON DUPLICATE KEY UPDATE
+             year = VALUES(year),
+             is_legal_holiday = VALUES(is_legal_holiday),
+             is_observed_off = VALUES(is_observed_off),
+             is_makeup_work = VALUES(is_makeup_work),
+             holiday_name = VALUES(holiday_name),
+             day_type = VALUES(day_type),
+             pay_multiplier = VALUES(pay_multiplier),
+             source = VALUES(source),
+             source_url = VALUES(source_url),
+             notes = VALUES(notes),
+             generated_at = CURRENT_TIMESTAMP`,
+          params,
+        );
+      }
+      for (let i = 0; i < payload.almanac.length; i += chunkSize) {
+        const chunk = payload.almanac.slice(i, i + chunkSize);
+        const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const params = chunk.flatMap((row) => [
+          row.date,
+          row.lunarYear,
+          row.lunarMonth,
+          row.lunarDay,
+          row.monthZh,
+          row.dayZh,
+          row.ganzhiYear,
+          row.ganzhiMonth,
+          row.ganzhiDay,
+          JSON.stringify(row.yi),
+          JSON.stringify(row.ji),
+          row.chong,
+          row.xingxiu,
+          JSON.stringify(row.jishen),
+          JSON.stringify(row.xiongshen),
+          row.caiShen,
+          row.xiShen,
+          row.fuShen,
+          JSON.stringify(row.pengzu),
+          row.source,
+        ]);
+        await q(
+          `INSERT INTO almanac (date, lunar_year, lunar_month, lunar_day, month_zh, day_zh,
+            ganzhi_year, ganzhi_month, ganzhi_day, yi, ji, chong, xingxiu, jishen, xiongshen,
+            cai_shen, xi_shen, fu_shen, pengzu, source)
+           VALUES ${placeholders}
+           ON DUPLICATE KEY UPDATE lunar_year=VALUES(lunar_year), lunar_month=VALUES(lunar_month),
+            lunar_day=VALUES(lunar_day), month_zh=VALUES(month_zh), day_zh=VALUES(day_zh),
+            ganzhi_year=VALUES(ganzhi_year), ganzhi_month=VALUES(ganzhi_month), ganzhi_day=VALUES(ganzhi_day),
+            yi=VALUES(yi), ji=VALUES(ji), chong=VALUES(chong), xingxiu=VALUES(xingxiu),
+            jishen=VALUES(jishen), xiongshen=VALUES(xiongshen), cai_shen=VALUES(cai_shen),
+            xi_shen=VALUES(xi_shen), fu_shen=VALUES(fu_shen), pengzu=VALUES(pengzu), source=VALUES(source)`,
+          params,
+        );
+      }
+      for (let i = 0; i < payload.horoscope.length; i += chunkSize) {
+        const chunk = payload.horoscope.slice(i, i + chunkSize);
+        const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
+        const params = chunk.flatMap((row) => [
+          row.date,
+          row.sign,
+          row.overall,
+          row.love,
+          row.career,
+          row.wealth,
+          row.health,
+          row.overallText,
+          row.loveText,
+          row.careerText,
+          row.wealthText,
+          row.healthText,
+          row.luckyColor,
+          row.luckyNumber,
+          row.source,
+        ]);
+        await q(
+          `INSERT INTO horoscope (date, sign, overall, love, career, wealth, health,
+            overall_text, love_text, career_text, wealth_text, health_text, lucky_color, lucky_number, source)
+           VALUES ${placeholders}
+           ON DUPLICATE KEY UPDATE overall=VALUES(overall), love=VALUES(love), career=VALUES(career),
+            wealth=VALUES(wealth), health=VALUES(health), overall_text=VALUES(overall_text),
+            love_text=VALUES(love_text), career_text=VALUES(career_text), wealth_text=VALUES(wealth_text),
+            health_text=VALUES(health_text), lucky_color=VALUES(lucky_color), lucky_number=VALUES(lucky_number), source=VALUES(source)`,
+          params,
+        );
+      }
+    },
+
     async upsertAlmanac(row: Almanac): Promise<void> {
       await q(
         `INSERT INTO almanac (date, lunar_year, lunar_month, lunar_day, month_zh, day_zh,

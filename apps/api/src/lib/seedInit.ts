@@ -74,9 +74,11 @@ export async function seedInitialData(
     }
   }
 
-  for (const day of daysToWrite) await db.upsertDay(day);
-  for (const row of almanacToWrite) await db.upsertAlmanac(row);
-  for (const row of horoscopeToWrite) await db.upsertHoroscope(row);
+  await db.bulkUpsertYearData({
+    days: daysToWrite,
+    almanac: almanacToWrite,
+    horoscope: horoscopeToWrite,
+  });
 
   const [zodiacSigns, holidaysMeta, pensionBases] = await Promise.all([
     db.getAllZodiacSigns(),
