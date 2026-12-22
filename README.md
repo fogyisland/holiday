@@ -401,8 +401,25 @@ npm run sync:up     # 先跑 build / lint / typecheck / test 质量门禁，通�
 服务器覆盖上传后，在部署目录重启服务即可（`npm start` 或 `./scripts/api.sh`）：
 启动脚本会通过源码指纹检测到旧构建产物并自动执行 `npm ci` / `npm run build`。
 也可以手动执行 `npm ci && npm run build && npm start`。覆盖上传后必须重启进程，
-仍在运行的旧进程不会自动切换页面；若浏览器或反向代理缓存了旧 HTML/JS，请强刷
-（`Ctrl+F5`）或清理代理缓存。
+仍在运行的旧进程不会自动切换页面；若浏览器缓存了旧 JS，请强刷（`Ctrl+F5`）。
+
+站点已经通过 Next 配置为所有 HTML 页面返回
+`Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`，
+`/_next/static/*` 等带哈希静态资源仍保持 immutable 长缓存。若服务前面有
+Nginx 等反向代理且启用了 `proxy_cache`，**必须清理一次旧的页面缓存**：
+旧版本 HTML 曾带 `s-maxage=31536000`，代理会继续返回旧页面，甚至引用已经
+被新构建删除的旧 chunk（表现为页面加载了旧界面或资源 404）。清理方式：
+
+```bash
+nginx -T | grep -i proxy_cache_path          # 确认代理缓存目录
+rm -rf /path/to/proxy_cache/*                # 清理旧缓存（路径以实际配置为准）
+nginx -t && nginx -s reload
+```
+
+也可以在 Nginx 中对 HTML/动态页面关闭代理缓存或配置按部署版本刷新；
+清理后用 `curl -I -H 'Accept-Encoding: gzip, deflate, br, zstd' https://你的域名/init`
+检查响应头应包含 `Cache-Control: private, no-cache, no-store`，而不是
+`x-nextjs-cache: HIT` / `s-maxage=31536000`。
 
 ### 首次部署
 

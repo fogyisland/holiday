@@ -28,5 +28,23 @@ const nextConfig = {
     // 那个函数，省掉几 KB。仅此一项——这里不是放实验性开关的地方。
     optimizePackageImports: ['clsx'],
   },
+  async headers() {
+    return [
+      {
+        // HTML 页面与 RSC 响应禁止被反向代理长期缓存：
+        // Next 静态预渲染页面默认下发 s-maxage=31536000，Nginx 一旦按它缓存，
+        // 覆盖部署后仍会继续返回旧 HTML（甚至引用已删除的旧 chunk 导致 404）。
+        // 静态资源（/_next/static 等）仍保留 Next 的 immutable 长缓存。
+        source:
+          '/((?!_next/|api/|favicon.ico|icon|apple-icon|robots.txt|sitemap.xml|manifest.webmanifest|opengraph-image).*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'private, no-cache, no-store, max-age=0, must-revalidate',
+          },
+        ],
+      },
+    ];
+  },
 };
 module.exports = nextConfig;
